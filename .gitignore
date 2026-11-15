@@ -87,3 +87,6 @@ doc/Doxygen/DTAGS
 
 # end-of-file
 .vscode/settings.json
+
+# Ignore log. file
+log.*

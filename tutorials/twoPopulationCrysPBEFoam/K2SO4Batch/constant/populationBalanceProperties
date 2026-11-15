@@ -75,6 +75,18 @@ twoPopulationBalanceSystemCoeffs
     Prt 0.85;
     molarDiff 0;
     Sct 0.7;
+
+    // Read-only camera observation operator applied to the merged
+    // populations (singleCrystal + agglomerate). It never modifies the
+    // PBM moments.  L50 = 45 um and logWidth = 0.56 are the values fixed
+    // from the size-resolved segmentation recall of the imaging analysis.
+    observationModel
+    {
+        enabled true;
+        L50 L50 [0 1 0 0 0 0 0] 4.5e-05;
+        logWidth 0.56;
+    }
+
     odeCoeffs
     {
         solveSources true;

@@ -88,5 +88,10 @@ doc/Doxygen/DTAGS
 # end-of-file
 .vscode/settings.json
 
-# Ignore log. file
+# Build and run logs
 log.*
+
+# Source patch backups and rejected hunks
+*.C.orig
+*.H.orig
+*.rej

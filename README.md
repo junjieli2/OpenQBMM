@@ -24,6 +24,12 @@ OpenQBMM is a suite of solvers for the simulation of polydisperse
 multiphase flows. For additional details, please visit our website at
 [www.openqbmm.org](http://www.openqbmm.org).
 
+> **Note:** this branch (`develop/crystallization`) is the crystallization
+> simulation branch of the fork, forked from OpenQBMM `master`. It adds the
+> crystal population balance models and crystallization solvers described
+> below, and it is tested and used with OpenFOAM 2412 (openfoam.com, ESI
+> line).
+
 ## Associated publication
 
 The crystallization implementation in this branch is described in:

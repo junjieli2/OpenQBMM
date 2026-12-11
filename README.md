@@ -27,11 +27,6 @@ multiphase flows. For additional details, please visit our website at
 > **Branch `develop/crystallization` of the fork
 > [junjieli2/OpenQBMM](https://github.com/junjieli2/OpenQBMM)**
 >
-> This is a development branch of the OpenQBMM fork maintained by Junjie Li.
-> It carries the crystallization models implemented by the author and the
-> simulation framework behind the AIChE Journal paper cited below. The
-> branch tracks the openfoam.com (ESI) line of OpenFOAM and is built and
-> tested against OpenFOAM 2412.
 
 ## Associated publication
 
@@ -42,20 +37,6 @@ The crystallization implementation in this branch is described in:
 > Junjie Li, Shirun Qiu, Bo Kong
 > *AIChE Journal*, 2026, e70777
 > DOI: [10.1002/aic.70777](https://doi.org/10.1002/aic.70777)
-
-The paper develops a CFD–PBM solver based on quadrature-based moment methods
-(QBMM) for cooling crystallization, coupling heat and solute transport with
-nucleation, growth, and agglomeration. The coupled transport–population
-balance implementation is evaluated on a Taylor–Couette benchmark from the
-literature and then applied to eight experiments covering different cooling
-rates, seeding conditions, and agitation speeds of 250 and 350 rpm. Under a
-common Saffman–Turner collision frequency, the Hounslow and Ilievski
-agglomeration closures are calibrated and compared, with the Ilievski closure
-giving the lower preliminary calibration error. The selected closure is
-further refined by multiobjective optimization; for two experiments withheld
-from the optimization, the locked parameters reproduce the main evolution of
-the Sauter mean diameter, normalized particle number, and crystal size
-distribution.
 
 ## What this branch adds
 

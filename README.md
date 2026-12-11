@@ -24,10 +24,6 @@ OpenQBMM is a suite of solvers for the simulation of polydisperse
 multiphase flows. For additional details, please visit our website at
 [www.openqbmm.org](http://www.openqbmm.org).
 
-> **Branch `develop/crystallization` of the fork
-> [junjieli2/OpenQBMM](https://github.com/junjieli2/OpenQBMM)**
->
-
 ## Associated publication
 
 The crystallization implementation in this branch is described in:

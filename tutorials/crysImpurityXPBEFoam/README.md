@@ -25,6 +25,7 @@ x(t) = s x0 + (1 - s) thetaE,   s = (L0/L(t))^3
 | `analyticGrowth` | two sizes, one composition per size; x moments of order 1; Gauss inversion in x | six moments against the analytic solution |
 | `analyticGrowthSpread` | two sizes, Beta-distributed composition per size; x moments up to order 3; `GQMOM` inversion in x with three conditional nodes | ten moments against the analytic solution |
 | `coupledGrowth` | four sizes, `speciesCoupled true` | conservation of host and impurity between liquid and crystals; twelve moments against a direct integration of the coupled node equations |
+| `seededNucleationGrowth` | pure seed crystals (`x0 = 0`) + simultaneous nucleation (`deltaNucleation`) and growth (`speciesCoupled true`, 20 moments, `GQMOM` in x) | host and impurity conservation; 20 moments against coupled Lagrangian MOC; bimodal size and size-inhomogeneous impurity distribution |
 
 Run `./Allrun` in a case directory. It cleans the case, runs `blockMesh` and
 `crysImpurityXPBEFoam`, and then `python3 validate.py` (standard library only).

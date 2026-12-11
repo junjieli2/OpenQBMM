@@ -1261,10 +1261,13 @@ crysImpurityPopulationBalanceX::solve()
         moment.correctBoundaryConditions();
     }
 
-    // Projecting the quadrature back onto the moments reproduces the mixed
-    // moments to round-off but the high-order size moments less accurately.
-    // Scale the mixed moments by the factor the projection applied to the
-    // host volume moment, so the host-weighted mean of x is preserved.
+    // Projecting the quadrature back onto the moments can change the mixed
+    // moments, e.g. when a conditional mean outside [0, 1] is limited to the
+    // support. The liquid impurity is not debited for this change, so the
+    // mixed moments are scaled to restore the transported impurity moment
+    // mu_31, which keeps the solid-liquid impurity inventory exact. Without a
+    // transported mu_31, the factor applied to the host volume moment is used
+    // instead, so that the host-weighted mean of x is preserved.
     const labelList o30({3, 0});
 
     const scalarField hostVolumeBefore
@@ -1272,20 +1275,44 @@ crysImpurityPopulationBalanceX::solve()
         quadrature_.moments()(o30).primitiveField()
     );
 
+    scalarField impurityBefore(nCells, 0.0);
+
+    if (hasM31_)
+    {
+        impurityBefore = quadrature_.moments()(labelList({3, 1})).primitiveField();
+    }
+
     quadrature_.updateQuadrature();
 
     const volScalarMoment& hostVolumeAfter = quadrature_.moments()(o30);
 
     forAll(hostVolumeAfter, celli)
     {
-        const scalar before = hostVolumeBefore[celli];
+        scalar scale = 1.0;
 
-        if (before <= 0.0)
+        if (hasM31_)
         {
-            continue;
-        }
+            const scalar before = impurityBefore[celli];
+            const scalar after = m31(celli);
 
-        const scalar scale = hostVolumeAfter[celli]/before;
+            if (before <= 0.0 || after <= 0.0)
+            {
+                continue;
+            }
+
+            scale = before/after;
+        }
+        else
+        {
+            const scalar before = hostVolumeBefore[celli];
+
+            if (before <= 0.0)
+            {
+                continue;
+            }
+
+            scale = hostVolumeAfter[celli]/before;
+        }
 
         if
         (

@@ -49,9 +49,11 @@ Foam::solutionSaturationModels::K2SO4H2O::K2SO4H2O
 )
 :
     solutionSaturationModel(db),
-    A_(dict.lookupOrDefault<scalar>("A", -249.369)),
-    B_(dict.lookupOrDefault<scalar>("B", 0.3761)),
-    C_(dict.lookupOrDefault<scalar>("C", 0.0029415))
+    // Defaults: quadratic fit of the Solubility (g/L) column of the EC
+    // data files; Csat [kg/m3] = A + B*T + C*T^2 with T in K.
+    A_(dict.lookupOrDefault<scalar>("A", -688.302247)),
+    B_(dict.lookupOrDefault<scalar>("B", 3.59000071)),
+    C_(dict.lookupOrDefault<scalar>("C", -0.00294146913))
 {}
 
 

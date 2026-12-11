@@ -241,12 +241,16 @@ bool Foam::multivariateMomentInversions::conditionalGQMOM::invert
     // Invert primary direction first
     labelList pos(nNodes_.size(), 0);
 
+    // GQMOM writes the recurrence coefficients of all nNodes_[0] nodes, so
+    // the moment set must be sized for the additional quadrature points.
     univariateMomentSet momentsToInvert
     (
         nPureMoments_[0],
         supports_[0],
         smallM0_,
-        smallZeta_
+        smallZeta_,
+        scalar(0),
+        max(nNodes_[0] - nPureMoments_[0]/2, label(0))
     );
 
     // Invert the primary direction in the scaled coordinate L/primaryScale_,
@@ -608,12 +612,17 @@ bool Foam::multivariateMomentInversions::conditionalGQMOM::cycleAlphaWheeler
             return true;
         }
 
+        // GQMOM writes the recurrence coefficients of all nNodes_[dimi]
+        // nodes, so the moment set must be sized for the additional
+        // quadrature points.
         univariateMomentSet momentsToInvert
         (
             nPureMoments_[dimi],
             supports_[dimi],
             smallM0_,
-            smallZeta_
+            smallZeta_,
+            scalar(0),
+            max(nNodes_[dimi] - nPureMoments_[dimi]/2, label(0))
         );
 
         forAll(momentsToInvert, mi)

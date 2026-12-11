@@ -32,7 +32,7 @@ Class
 Description
     Conditional quadrature method of moments in which the univariate
     inversions may add quadrature nodes (GQMOM). It is the conditional
-    inversion of Yuan and Fox with three differences:
+    inversion of Yuan and Fox with four differences:
 
       - the number of nodes requested in each direction is passed to the
         univariate inversion, so a GQMOM inversion can return more nodes than

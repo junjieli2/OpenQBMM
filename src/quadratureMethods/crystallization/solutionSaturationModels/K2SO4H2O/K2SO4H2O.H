@@ -30,13 +30,14 @@ Description
     K2SO4H2O temperature-dependent solubility model.
 
     \f[
-        C^*(T) = -249.369 + 0.3761 T + 0.0029415 T^2
+        C^*(T) = -688.302247 + 3.59000071 T - 0.00294146913 T^2
     \f]
 
     where \f$T\f$ is in K and \f$C^*\f$ is in kg/m3.
 
-    The coefficients A, B and C can be overridden in the model dictionary.
-    Their defaults retain the historical correlation above.
+    The default coefficients are a quadratic fit of the Solubility (g/L)
+    column of the EC data files (T in K). The coefficients A, B and C can
+    be overridden in the model dictionary.
 
 SourceFiles
     K2SO4H2O.C

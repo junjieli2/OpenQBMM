@@ -157,9 +157,8 @@ public:
             const label environment = 0
         ) const = 0;
 
-        //- Moment of the daughter distribution.  This public wrapper lets
-        //  coupled internal-coordinate models reuse the configured daughter
-        //  law while applying their own conservative coordinate mapping.
+        //- Moment of the daughter distribution for coupled internal-coordinate
+        //  models reusing the configured daughter law
         scalar daughterMoment
         (
             const label order,

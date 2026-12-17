@@ -10,6 +10,7 @@ wmakeStatus -all $targetType mixing
 runScriptStatus compressible/Allwmake $targetType $*
 wmakeStatus -all $targetType velocityDistributionTransport
 wmakeStatus -all $targetType multiphase
+wmakeStatus -all $targetType crystallization
 
 reportStatus
 

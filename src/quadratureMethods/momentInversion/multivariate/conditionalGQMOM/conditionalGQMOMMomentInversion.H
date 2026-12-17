@@ -8,7 +8,7 @@
     Code created 2015-2018 by Alberto Passalacqua
     Contributed 2018-07-31 to the OpenFOAM Foundation
     Copyright (C) 2018 OpenFOAM Foundation
-    Copyright (C) 2019-2023 Alberto Passalacqua
+    Copyright (C) 2019-2026 Alberto Passalacqua
 -------------------------------------------------------------------------------
 License
     This file is derivative work of OpenFOAM.
@@ -31,8 +31,8 @@ Class
 
 Description
     Conditional quadrature method of moments in which the univariate
-    inversions may add quadrature nodes (GQMOM). It is the conditional
-    inversion of Yuan and Fox with four differences:
+    inversions may add quadrature nodes (GQMOM). It extends the conditional
+    inversion of Yuan and Fox with four features:
 
       - the number of nodes requested in each direction is passed to the
         univariate inversion, so a GQMOM inversion can return more nodes than
@@ -41,12 +41,12 @@ Description
         negative after the Vandermonde solve, is represented by one node at
         the conditional mean instead of failing the inversion;
       - a conditional moment set that is only partly realizable is inverted
-        with its realizable subset, and the conditional mean is limited to
-        the support;
-      - the primary direction is inverted in the scaled coordinate
-        L/(m1/m0). The realizability test of univariateMomentSet compares
-        recurrence terms with absolute tolerances, which removes valid nodes
-        when the abscissae are small numbers such as crystal sizes in metres.
+        with its realizable subset, and the conditional mean is optionally
+        clipped to the support;
+      - the primary direction on RPlus is inverted in the scaled coordinate
+        L/(m1/m0) so that recurrence terms tested for realizability are of
+        order one even when abscissae are physically small (e.g. crystal sizes
+        in metres).
 
     The univariate algorithms are the existing ones (Gauss, GQMOM, ...).
 
@@ -80,9 +80,6 @@ SourceFiles
 #ifndef conditionalGQMOMMomentInversion_H
 #define conditionalGQMOMMomentInversion_H
 
-
-// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
-
 #include "scalar.H"
 #include "scalarMatrices.H"
 #include "dictionary.H"
@@ -95,6 +92,8 @@ SourceFiles
 #include "mappedLists.H"
 #include "PtrList.H"
 
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
 namespace Foam
 {
 namespace multivariateMomentInversions
@@ -103,6 +102,7 @@ namespace multivariateMomentInversions
 /*---------------------------------------------------------------------------*\
                   Class conditionalGQMOM Declaration
 \*---------------------------------------------------------------------------*/
+
 class conditionalGQMOM
 :
     public multivariateMomentInversion
@@ -124,10 +124,13 @@ class conditionalGQMOM
         //- Stored conditional moments
         PtrList<PtrList<mappedList<scalar>>> conditionalMoments_;
 
-        //- Inverted VanderMonde matricies
-        PtrList<mappedList<scalarSquareMatrix> > invVR_;
+        //- Inverted Vandermonde-weight matrices
+        PtrList<mappedList<scalarSquareMatrix>> invVR_;
 
-        //- Univariate moment inversion method
+        //- Active node indices solved in each Vandermonde system
+        PtrList<mappedList<labelList>> solvedNodes_;
+
+        //- Univariate moment inversion methods
         PtrList<univariateMomentInversion> momentInverters_;
 
         //- Current indexes
@@ -146,6 +149,12 @@ class conditionalGQMOM
         //- Scale of the primary coordinate used during the inversion
         scalar primaryScale_;
 
+        //- Whether conditional means outside the support are clipped
+        bool clipToSupports_;
+
+        //- Number of conditional means clipped during the last inversion
+        label nClipped_;
+
 
     // Private member functions
 
@@ -159,29 +168,28 @@ class conditionalGQMOM
             labelList& pos
         );
 
-        //- Cycles through all alphas and solves the given conditional moments
+        //- Cycle through all alphas and solve the conditional moments
         void cycleAlphaCM
         (
             const label dimi,
-            const label dimJ,
+            const label dimj,
             label ai,
             labelList& pos
         );
 
-        //- Sets the Vandermonde matricies for the previous dimension
-        void setVR
+        //- Build the conditional Vandermonde inverses for direction dimj
+        bool setVR
         (
-            const label dimi,
+            const label dimj,
             labelList& pos,
             label ai
         );
 
-        //- Once all of the conditional moments are known, said moments are
-        //  inverted to find the weights and abscissae
+        //- Invert conditional moments for direction dimi
         bool cycleAlphaWheeler
         (
             const label dimi,
-            label alphai,
+            label ai,
             labelList& pos
         );
 
@@ -194,7 +202,8 @@ public:
 
     // Constructors
 
-        // Construct from nMoments, momentMap, nNodes, and support type
+        //- Construct from dictionary, moment orders, node indexes, and
+        //  velocity indexes
         conditionalGQMOM
         (
             const dictionary& dict,
@@ -210,8 +219,20 @@ public:
 
     // Member Functions
 
-        //- Invert moments to find weights and  abscissae
+        //- Invert moments to find weights and abscissae
         virtual bool invert(const multivariateMomentSet& moments);
+
+        //- Set whether conditioned means are clipped to their support
+        virtual void clipToSupports(const bool clip)
+        {
+            clipToSupports_ = clip;
+        }
+
+        //- Return the number of conditioned means clipped in the last inversion
+        virtual label nClipped() const
+        {
+            return nClipped_;
+        }
 
         //- Return the smallest accepted value for m0
         virtual scalar smallM0() const;
@@ -226,11 +247,8 @@ public:
 } // End namespace multivariateMomentInversions
 } // End namespace Foam
 
-
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
-
 #endif
-
 
 // ************************************************************************* //

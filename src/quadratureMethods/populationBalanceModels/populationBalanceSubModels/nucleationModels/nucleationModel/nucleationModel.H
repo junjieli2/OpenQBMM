@@ -120,10 +120,9 @@ public:
 
     // Member Functions
 
-        //- Whether this source creates new crystal mass from dissolved solute.
-        //  Population-transfer models override this and return false so that
-        //  their third-moment source is not counted twice in the species
-        //  balance.
+        //- Whether this source creates new solid mass from dissolved solute.
+        //  Population-transfer models override this to return false so that
+        //  their third-moment source is not double-counted in species balances.
         virtual bool contributesToSpeciesTransfer() const
         {
             return true;

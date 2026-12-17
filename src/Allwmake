@@ -17,7 +17,6 @@ wmakeStatus libso quadratureMethods/PDFTransportModels
 wmakeStatus libso quadratureMethods/mixingModels
 wmakeStatus libso quadratureMethods/populationBalanceModels
 wmakeStatus libso quadratureMethods/interfacialTransferModels
-wmakeStatus libso quadratureMethods/crystallization
 
 reportStatus
 

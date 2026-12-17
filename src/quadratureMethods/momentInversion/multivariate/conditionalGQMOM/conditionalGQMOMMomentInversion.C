@@ -8,7 +8,7 @@
     Code created 2015-2018 by Alberto Passalacqua
     Contributed 2018-07-31 to the OpenFOAM Foundation
     Copyright (C) 2018 OpenFOAM Foundation
-    Copyright (C) 2019-2025 Alberto Passalacqua
+    Copyright (C) 2019-2026 Alberto Passalacqua
 -------------------------------------------------------------------------------
 License
     This file is derivative work of OpenFOAM.
@@ -31,7 +31,6 @@ License
 #include "conditionalGQMOMMomentInversion.H"
 #include "addToRunTimeSelectionTable.H"
 
-
 // * * * * * * * * * * * * * * Static Data Members * * * * * * * * * * * * * //
 
 namespace Foam
@@ -39,6 +38,7 @@ namespace Foam
 namespace multivariateMomentInversions
 {
     defineTypeNameAndDebug(conditionalGQMOM, 0);
+
     addToRunTimeSelectionTable
     (
         multivariateMomentInversion,
@@ -47,6 +47,7 @@ namespace multivariateMomentInversions
     );
 }
 }
+
 
 // * * * * * * * * * * * * * * * * Constructors  * * * * * * * * * * * * * * //
 
@@ -79,15 +80,28 @@ Foam::multivariateMomentInversions::conditionalGQMOM::conditionalGQMOM
     conditionalWeights_(nNodes_.size()),
     conditionalMoments_(nNodes_.size()),
     invVR_(nNodes_.size() - 1),
+    solvedNodes_(nNodes_.size() - 1),
     momentInverters_(nNodes_.size()),
+    vi_(0),
+    si_(0),
     smallM0_(SMALL),
     smallZeta_(SMALL),
     varianceTolerance_
     (
         dict.lookupOrDefault<scalar>("conditionalVarianceTolerance", 1e-8)
     ),
-    primaryScale_(1.0)
+    primaryScale_(1.0),
+    clipToSupports_(true),
+    nClipped_(0)
 {
+    if (supports_.size() != nNodes_.size())
+    {
+        FatalIOErrorInFunction(dict)
+            << "supports has " << supports_.size()
+            << " entries, expected " << nNodes_.size()
+            << exit(FatalIOError);
+    }
+
     if (varianceTolerance_ < 0)
     {
         FatalIOErrorInFunction(dict)
@@ -190,6 +204,17 @@ Foam::multivariateMomentInversions::conditionalGQMOM::conditionalGQMOM
                 scalarSquareMatrix(nNodes_[dimi], scalar(0))
             )
         );
+
+        solvedNodes_.set
+        (
+            dimi,
+            new mappedList<labelList>
+            (
+                nCmpts,
+                VRIndexes,
+                labelList()
+            )
+        );
     }
 }
 
@@ -208,12 +233,14 @@ bool Foam::multivariateMomentInversions::conditionalGQMOM::invert
 )
 {
     reset();
+    nClipped_ = 0;
 
     forAll(invVR_, dimi)
     {
         forAll(invVR_[dimi], ai)
         {
             invVR_[dimi][ai] = scalarSquareMatrix(nNodes_[dimi]);
+            solvedNodes_[dimi][ai].clear();
         }
 
         forAll(conditionalMoments_[dimi], dimj)
@@ -314,13 +341,13 @@ bool Foam::multivariateMomentInversions::conditionalGQMOM::invert
 
     forAll(nodeIndexes_, nodei)
     {
-        label index = nodeIndexes_[nodei][0];
+        const label index = nodeIndexes_[nodei][0];
 
         if (index < nPrimaryNodes)
         {
             weights_[nodei] = weights[index];
 
-            if (velocityIndexes_[vi_] == 0)
+            if (vi_ < velocityIndexes_.size() && velocityIndexes_[vi_] == 0)
             {
                 velocityAbscissae_[nodei][0] = abscissae[index];
             }
@@ -334,10 +361,14 @@ bool Foam::multivariateMomentInversions::conditionalGQMOM::invert
     // Solve remaining directions
     for (label dimi = 1; dimi < nNodes_.size(); dimi++)
     {
-        //- Set invVR matrices
+        // Set invVR matrices
         {
-            labelList pos(dimi, 0);
-            setVR(dimi - 1, pos, 0);
+            labelList posVR(dimi, 0);
+
+            if (!setVR(dimi - 1, posVR, 0))
+            {
+                return false;
+            }
         }
 
         for (label dimj = 0; dimj < dimi; dimj++)
@@ -346,7 +377,7 @@ bool Foam::multivariateMomentInversions::conditionalGQMOM::invert
             cycleAlphaCM(dimi, dimj, 0, posC);
         }
 
-        if (velocityIndexes_[vi_] == dimi - 1)
+        if (vi_ < velocityIndexes_.size() && velocityIndexes_[vi_] == dimi - 1)
         {
             vi_++;
 
@@ -371,6 +402,7 @@ bool Foam::multivariateMomentInversions::conditionalGQMOM::invert
     return true;
 }
 
+
 void Foam::multivariateMomentInversions::conditionalGQMOM::setNodeIndexes
 (
     DynamicList<labelList>& indexes,
@@ -394,8 +426,8 @@ void Foam::multivariateMomentInversions::conditionalGQMOM::setNodeIndexes
     }
 }
 
-void
-Foam::multivariateMomentInversions::conditionalGQMOM::cycleAlphaCM
+
+void Foam::multivariateMomentInversions::conditionalGQMOM::cycleAlphaCM
 (
     const label dimi,
     const label dimj,
@@ -405,7 +437,7 @@ Foam::multivariateMomentInversions::conditionalGQMOM::cycleAlphaCM
 {
     if (dimj == ai)
     {
-        cycleAlphaCM(dimi, dimj, ai+1, pos);
+        cycleAlphaCM(dimi, dimj, ai + 1, pos);
 
         return;
     }
@@ -414,7 +446,7 @@ Foam::multivariateMomentInversions::conditionalGQMOM::cycleAlphaCM
         for (label i = 0; i < nNodes_[ai]; i++)
         {
             pos[ai] = i;
-            cycleAlphaCM(dimi, dimj, ai+1, pos);
+            cycleAlphaCM(dimi, dimj, ai + 1, pos);
         }
 
         return;
@@ -424,7 +456,7 @@ Foam::multivariateMomentInversions::conditionalGQMOM::cycleAlphaCM
         for (label i = 0; i < nPureMoments_[dimi]; i++)
         {
             pos[dimi] = i;
-            cycleAlphaCM(dimi, dimj, ai+1, pos);
+            cycleAlphaCM(dimi, dimj, ai + 1, pos);
         }
 
         return;
@@ -442,7 +474,20 @@ Foam::multivariateMomentInversions::conditionalGQMOM::cycleAlphaCM
         }
 
         const scalarSquareMatrix& invVR = invVR_[dimj](posVR);
-        label size = invVR.m();
+        const labelList& solvedNodes = solvedNodes_[dimj](posVR);
+        const label size = invVR.m();
+
+        for (label i = 0; i < nNodes_[dimj]; i++)
+        {
+            pos[dimj] = i;
+            conditionalMoments_[dimi][dimj](pos) = 0.0;
+        }
+
+        if (size == 0)
+        {
+            return;
+        }
+
         scalarRectangularMatrix nu(size, 1, Zero);
 
         for (label i = 0; i < size; i++)
@@ -452,10 +497,12 @@ Foam::multivariateMomentInversions::conditionalGQMOM::cycleAlphaCM
             if (dimj == 0)
             {
                 labelList posM(nNodes_.size(), 0);
+
                 for (label mi = 0; mi < pos.size(); mi++)
                 {
                     posM[mi] = pos[mi];
                 }
+
                 nu(i, 0) = moments_(posM)/pow(primaryScale_, i);
             }
             else
@@ -464,24 +511,18 @@ Foam::multivariateMomentInversions::conditionalGQMOM::cycleAlphaCM
             }
         }
 
-        scalarRectangularMatrix gamma = invVR*nu;
+        const scalarRectangularMatrix gamma(invVR*nu);
 
-        for (label i = 0; i < nNodes_[dimj]; i++)
+        for (label k = 0; k < size; k++)
         {
-            pos[dimj] = i;
-            if (i < size)
-            {
-                conditionalMoments_[dimi][dimj](pos) = gamma(i, 0);
-            }
-            else
-            {
-                conditionalMoments_[dimi][dimj](pos) = 0.0;
-            }
+            pos[dimj] = solvedNodes[k];
+            conditionalMoments_[dimi][dimj](pos) = gamma(k, 0);
         }
     }
 }
 
-void Foam::multivariateMomentInversions::conditionalGQMOM::setVR
+
+bool Foam::multivariateMomentInversions::conditionalGQMOM::setVR
 (
     const label dimj,
     labelList& pos,
@@ -493,20 +534,27 @@ void Foam::multivariateMomentInversions::conditionalGQMOM::setVR
         for (label i = 0; i < nNodes_[ai]; i++)
         {
             pos[ai] = i;
-            setVR(dimj, pos, ai + 1);
+
+            if (!setVR(dimj, pos, ai + 1))
+            {
+                return false;
+            }
         }
+
+        return true;
     }
     else
     {
-        scalarDiagonalMatrix weights;
-        scalarDiagonalMatrix x;
+        scalarList weights(nNodes_[dimj], Zero);
+        scalarList x(nNodes_[dimj], Zero);
 
         for (label nodei = 0; nodei < nNodes_[dimj]; nodei++)
         {
             pos[dimj] = nodei;
             scalar abscissa = 0.0;
-            scalar weight = conditionalWeights_[dimj](pos);
-            if (velocityIndexes_[vi_] == dimj)
+            const scalar weight = conditionalWeights_[dimj](pos);
+
+            if (vi_ < velocityIndexes_.size() && velocityIndexes_[vi_] == dimj)
             {
                 abscissa = velocityAbscissae_(pos)[vi_];
             }
@@ -522,35 +570,46 @@ void Foam::multivariateMomentInversions::conditionalGQMOM::setVR
                 abscissa /= primaryScale_;
             }
 
-            if (mag(abscissa) > SMALL && weight > SMALL)
-            {
-                x.append(abscissa);
-                weights.append(weight);
-            }
+            x[nodei] = abscissa;
+            weights[nodei] = weight;
         }
 
-        scalarSquareMatrix invR(weights.size(), Zero);
+        labelList solvedNodes;
+        scalarSquareMatrix invVRSolved;
 
-        forAll(weights, nodei)
+        if
+        (
+            !Vandermonde::conditionalInverse
+            (
+                x,
+                weights,
+                SMALL,
+                SMALL,
+                solvedNodes,
+                invVRSolved
+            )
+        )
         {
-            invR[nodei][nodei] = 1.0/weights[nodei];
+            return false;
         }
 
-        Vandermonde V(x);
-        scalarSquareMatrix invV(V.invert());
         labelList posVR(max(1, dimj), 0);
 
         if (dimj > 0)
         {
-            for (label ai = 0; ai < posVR.size(); ai++)
+            for (label posi = 0; posi < posVR.size(); posi++)
             {
-                posVR[ai] = pos[ai];
+                posVR[posi] = pos[posi];
             }
         }
 
-        invVR_[dimj](posVR) = invR*invV;
+        invVR_[dimj](posVR) = invVRSolved;
+        solvedNodes_[dimj](posVR) = solvedNodes;
     }
+
+    return true;
 }
+
 
 bool Foam::multivariateMomentInversions::conditionalGQMOM::cycleAlphaWheeler
 (
@@ -564,7 +623,11 @@ bool Foam::multivariateMomentInversions::conditionalGQMOM::cycleAlphaWheeler
         for (label i = 0; i < nNodes_[ai]; i++)
         {
             pos[ai] = i;
-            cycleAlphaWheeler(dimi, ai + 1, pos);
+
+            if (!cycleAlphaWheeler(dimi, ai + 1, pos))
+            {
+                return false;
+            }
         }
 
         return true;
@@ -572,7 +635,7 @@ bool Foam::multivariateMomentInversions::conditionalGQMOM::cycleAlphaWheeler
     else
     {
         pos[dimi] = 0;
-        scalar cm0 = conditionalMoments_[dimi][dimi - 1](pos);
+        const scalar cm0 = conditionalMoments_[dimi][dimi - 1](pos);
 
         if (mag(cm0) < SMALL)
         {
@@ -615,17 +678,32 @@ bool Foam::multivariateMomentInversions::conditionalGQMOM::cycleAlphaWheeler
             momentsToInvert[mi] = conditionalMoments_[dimi][dimi - 1](pos);
         }
 
-        // Conditional mean, limited to the support
+        // Conditional mean, optionally limited to the support
         const supportType& support = supports_[dimi];
         scalar mean = momentsToInvert[1]/cm0;
 
-        if (support == supportType::ZeroOne)
+        if (clipToSupports_)
         {
-            mean = min(max(mean, scalar(0)), scalar(1));
-        }
-        else if (support == supportType::RPlus)
-        {
-            mean = max(mean, scalar(0));
+            if (support == supportType::ZeroOne)
+            {
+                const scalar clipped = min(max(mean, scalar(0)), scalar(1));
+
+                if (clipped != mean)
+                {
+                    nClipped_++;
+                    mean = clipped;
+                }
+            }
+            else if (support == supportType::RPlus)
+            {
+                const scalar clipped = max(mean, scalar(0));
+
+                if (clipped != mean)
+                {
+                    nClipped_++;
+                    mean = clipped;
+                }
+            }
         }
 
         // One node at the conditional mean represents a conditional
@@ -701,7 +779,7 @@ bool Foam::multivariateMomentInversions::conditionalGQMOM::cycleAlphaWheeler
         forAll(nodeIndexes_, nodei)
         {
             const labelList& nodeIndex = nodeIndexes_[nodei];
-            label index = nodeIndex[dimi];
+            const label index = nodeIndex[dimi];
             pos[dimi] = index;
 
             if (!compare(pos, nodeIndex))
@@ -722,7 +800,7 @@ bool Foam::multivariateMomentInversions::conditionalGQMOM::cycleAlphaWheeler
                 weights_[nodei] = 0;
             }
 
-            if (velocityIndexes_[vi_] == dimi)
+            if (vi_ < velocityIndexes_.size() && velocityIndexes_[vi_] == dimi)
             {
                 velocityAbscissae_[nodei][vi_] = abscissa;
             }
@@ -736,12 +814,16 @@ bool Foam::multivariateMomentInversions::conditionalGQMOM::cycleAlphaWheeler
     }
 }
 
-Foam::scalar Foam::multivariateMomentInversions::conditionalGQMOM::smallM0() const
+
+Foam::scalar
+Foam::multivariateMomentInversions::conditionalGQMOM::smallM0() const
 {
     return smallM0_;
 }
 
-Foam::scalar Foam::multivariateMomentInversions::conditionalGQMOM::smallZeta() const
+
+Foam::scalar
+Foam::multivariateMomentInversions::conditionalGQMOM::smallZeta() const
 {
     return smallZeta_;
 }

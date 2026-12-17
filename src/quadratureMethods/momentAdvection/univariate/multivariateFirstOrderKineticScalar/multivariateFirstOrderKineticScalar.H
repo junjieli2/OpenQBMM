@@ -5,6 +5,8 @@
     \\  /    A nd           | OpenQBMM - www.openqbmm.org
      \\/     M anipulation  |
 -------------------------------------------------------------------------------
+    Copyright (C) 2026 OpenQBMM contributors
+-------------------------------------------------------------------------------
 License
     This file is derivative work of OpenFOAM.
 
@@ -37,9 +39,9 @@ SourceFiles
 #define multivariateFirstOrderKineticScalar_H
 
 #include "univariateMomentAdvection.H"
-#include "basicScalarFieldMomentInversion.H"
+#include "fieldMomentInversion.H"
 
-// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
 namespace Foam
 {
@@ -72,7 +74,7 @@ class multivariateFirstOrderKineticScalar
         surfaceScalarMomentFieldSet momentsOwn_;
 
         //- Cell moment inversion method
-        autoPtr<basicScalarFieldMomentInversion> momentFieldInverter_;
+        autoPtr<fieldMomentInversion> momentFieldInverter_;
 
         //- Number of configured quadrature nodes
         label nNodes_;
@@ -116,12 +118,12 @@ public:
 };
 
 
-// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
 } // End namespace univariateAdvection
 } // End namespace Foam
 
-// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
 #endif
 

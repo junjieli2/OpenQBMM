@@ -5,6 +5,8 @@
     \\  /    A nd           | OpenQBMM - www.openqbmm.org
      \\/     M anipulation  |
 -------------------------------------------------------------------------------
+    Copyright (C) 2026 OpenQBMM contributors
+-------------------------------------------------------------------------------
 License
     This file is derivative work of OpenFOAM.
 
@@ -24,9 +26,10 @@ License
 \*---------------------------------------------------------------------------*/
 
 #include "multivariateFirstOrderKineticScalar.H"
+#include "basicMultivariateFieldMomentInversion.H"
 #include "addToRunTimeSelectionTable.H"
 
-// * * * * * * * * * * * * * * Static Data Members * * * * * * * * * * * * //
+// * * * * * * * * * * * * * * Static Data Members * * * * * * * * * * * * * //
 
 namespace Foam
 {
@@ -43,7 +46,8 @@ namespace univariateAdvection
 }
 }
 
-// * * * * * * * * * * * * * * * Constructors * * * * * * * * * * * * * * //
+
+// * * * * * * * * * * * * * * * Constructors  * * * * * * * * * * * * * * * //
 
 Foam::univariateAdvection::multivariateFirstOrderKineticScalar::
 multivariateFirstOrderKineticScalar
@@ -184,11 +188,19 @@ multivariateFirstOrderKineticScalar
         );
     }
 
+    const dictionary& inversionParent =
+        (
+            dict.found("basicMultivariateMomentInversion")
+         || dict.found("basicVelocityMomentInversion")
+        )
+      ? dict
+      : static_cast<const dictionary&>(quadrature);
+
     momentFieldInverter_.reset
     (
-        new basicScalarFieldMomentInversion
+        new basicMultivariateFieldMomentInversion
         (
-            dict,
+            inversionParent,
             moments_[0].mesh(),
             quadrature.momentOrders(),
             quadrature.nodeIndexes(),
@@ -198,14 +210,14 @@ multivariateFirstOrderKineticScalar
 }
 
 
-// * * * * * * * * * * * * * * * Destructor * * * * * * * * * * * * * * * //
+// * * * * * * * * * * * * * * * Destructor  * * * * * * * * * * * * * * * * //
 
 Foam::univariateAdvection::multivariateFirstOrderKineticScalar::
 ~multivariateFirstOrderKineticScalar()
 {}
 
 
-// * * * * * * * * * * * * * * Member Functions * * * * * * * * * * * * * //
+// * * * * * * * * * * * * * * Member Functions  * * * * * * * * * * * * * * //
 
 void Foam::univariateAdvection::multivariateFirstOrderKineticScalar::
 interpolateNodes()
@@ -288,5 +300,6 @@ void Foam::univariateAdvection::multivariateFirstOrderKineticScalar::update()
             );
     }
 }
+
 
 // ************************************************************************* //

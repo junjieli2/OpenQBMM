@@ -26,10 +26,10 @@ based on OpenFOAM®. For additional details, please visit our website at
 [www.openqbmm.org](http://www.openqbmm.org).
 
 > **Note:** this branch (`develop/crystallization`) is the crystallization
-> simulation branch of the fork, forked from OpenQBMM `master`. It adds the
-> crystal population balance models and crystallization solvers described
-> below, and it is tested and used with OpenFOAM 2412 (openfoam.com, ESI
-> line).
+> simulation branch of the fork, aligned with OpenQBMM 18 (`master` /
+> `development-openfoam.com`). It adds the crystal population balance models
+> and unified crystallization solver described below, and is tested with
+> OpenFOAM v2412 and v2606 (openfoam.com, ESI line).
 
 ## Associated publication
 
@@ -49,9 +49,14 @@ requires a sourced OpenFOAM environment and is compiled by the top-level
 
 ### Library
 
-`src/quadratureMethods/crystallization` builds `libcrystalPopuBal`, which
-contains the population balance models, the crystallization sub-models, the
-solution saturation models, and the conditional moment inversion.
+`applications/solvers/crystallization/crystallizationModels` builds
+`libcrystallizationModels`, which contains the unified
+`crystallizationPopulationBalanceModel` base class, the five crystal
+population balance models, the crystallization sub-models, and the solution
+saturation models. Generic multivariate scalar field moment inversion
+(`basicMultivariateFieldMomentInversion`), `conditionalGQMOM`, and
+`multivariateFirstOrderKineticScalar` advection live under
+`src/quadratureMethods/`.
 
 ### Population balance models
 
@@ -82,33 +87,33 @@ conditional moments are realizable.
 | Impurity incorporation | `CAM`, `KubotaMullin`, `CabreraVermilyea`, `Bliznakov`, `Davey`, `slowAdsorption`, `BPS`, `Schutt`, `Quon`, `Capellades`, `Miura`, `MaedaMajumderBorsos` |
 | Solution saturation | `K2SO4H2O`, `KDPH2O`, `LlysineH2O` |
 
-### Solvers
+### Solver
 
 | Solver | Description |
 |---|---|
-| `crysImpurityPBEFoam` | Transient incompressible flow with heat and solute transport, coupled to a bivariate `(L,z)` population balance and impurity transport |
-| `crysImpurityXPBEFoam` | Same flow and transport, coupled to the normalized `(L,x)` population balance with conditional GQMOM closure |
-| `crysDualImpurityPBEFoam` | Flow and transport coupled to the reduced `(L,z1,z2)` population balance with two dissolved impurities |
-| `twoPopulationCrysPBEFoam` | Flow and transport coupled to the two-population system (single crystals and agglomerates) |
-| `oneWayCoupledCrysPBEFoam` | `pimpleFoam`-based solver that advances the crystal population balance on a frozen flow field (one-way coupling), with temperature and solute transport |
+| `crystallizationFoam` | Unified transient incompressible PIMPLE solver (supporting dynamic meshes, optional frozen flow via `solveFlow false`, transported or prescribed temperature, conservative Euler solute and optional dissolved-impurity transport) coupled at run time to all five crystallization population balance models (`crystal`, `crysImpurityPopulationBalance`, `crysImpurityPopulationBalanceX`, `crysDualImpurityPopulationBalance`, `twoPopulationBalanceSystem`). |
 
 ### Tutorials
 
-Each case under `tutorials/` has an `Allrun` script:
+Each case under `tutorials/crystallizationFoam/` has executable `Allrun` and
+`Allclean` scripts (plus quantitative `validate.py` checks where applicable):
 
-* `tutorials/crysImpurityPBEFoam`: `analyticGrowth`, `shearIlievski`,
-  `shearIlievski3L1z`, `shearIlievski3L2z`, `taylor`
-* `tutorials/crysImpurityXPBEFoam`: `analyticGrowth`, `analyticGrowthSpread`,
-  `coupledGrowth`, `seededNucleationGrowth`
-* `tutorials/oneWayCoupledCrysPBEFoam`: `shearIlievski`, `taylor`
-* `tutorials/twoPopulationCrysPBEFoam`: `aggregationRegression`,
-  `combinedFrequencySmoke`, `K2SO4Batch`
+* Univariate (`crystal`): `univariateBatch`
+* Bivariate `(L,z)` (`crysImpurityPopulationBalance`): `bivariateAnalyticGrowth`,
+  `bivariateBatch`, `bivariateBatch3L2z`, `bivariateTaylorCouette`
+* Bivariate `(L,x)` CGQMOM (`crysImpurityPopulationBalanceX`):
+  `bivariateXAnalyticGrowth`, `bivariateXAnalyticGrowthSpread`,
+  `bivariateXCoupledGrowth`, `bivariateXSeededNucleationGrowth`
+* Dual-impurity `(L,z1,z2)` (`crysDualImpurityPopulationBalance`):
+  `dualImpurityBatch`
+* Two-population (`twoPopulationBalanceSystem`): `twoPopulationAggregation`,
+  `twoPopulationCombinedFrequency`, `twoPopulationK2SO4Batch`
 
-The analytic-growth cases compare the moment evolution against closed-form or
-Lagrangian reference solutions; the Taylor–Couette cases are reduced
-smoke-test versions of the benchmark configuration used in the paper; and the
-`K2SO4Batch` case is a batch cooling crystallization case for the
-two-population model with the `K2SO4H2O` saturation model.
+The analytic-growth and coupled cases compare the moment evolution against
+closed-form or method-of-characteristics reference solutions;
+`bivariateTaylorCouette` is a reduced smoke-test version of the rotating
+Taylor–Couette benchmark; and `twoPopulationK2SO4Batch` is a batch cooling
+crystallization case for the two-population model with `K2SO4H2O`.
 
 ### Build
 
@@ -119,9 +124,9 @@ The build procedure is the same as for OpenQBMM:
 ```
 
 with an OpenFOAM environment sourced (or, without a sourced environment,
-`/usr/bin/openfoam2412 ./Allwmake -j`). Crystallization artifacts are
-installed to the usual module directories, and `libcrystalPopuBal` must be on
-the run-time library path before the solvers above can be run.
+`/usr/bin/openfoam2606 ./Allwmake -j`). Crystallization artifacts are
+installed to the usual module directories, and `libcrystallizationModels` must
+be on the run-time library path before `crystallizationFoam` is run.
 
 ## Status
 

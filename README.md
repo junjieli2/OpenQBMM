@@ -24,6 +24,21 @@ OpenQBMM is a suite of solvers for the simulation of polydisperse
 multiphase flows. For additional details, please visit our website at
 [www.openqbmm.org](http://www.openqbmm.org).
 
+## Crystallization extension
+
+The crystallization models (`libcrystallizationModels`), unified solver
+(`crystallizationFoam`), and tutorials (`tutorials/crystallizationFoam/`) on
+the `develop/crystallization` branch are supported by:
+
+> **Development and experimental validation of CFD–PBM simulation for cooling
+> crystallization using quadrature-based moment methods**
+> Junjie Li, Shirun Qiu, Bo Kong
+> *AIChE Journal*, 2026, e70777
+> [https://aiche.onlinelibrary.wiley.com/doi/abs/10.1002/aic.70777](https://aiche.onlinelibrary.wiley.com/doi/abs/10.1002/aic.70777)
+
+See `applications/solvers/crystallization/README.md` for details on the
+crystallization models, solver options, and tutorials.
+
 
 ## Copyright
 
@@ -45,6 +60,23 @@ Cite OpenQBMM using the Zenodo DOI [![DOI](https://zenodo.org/badge/DOI/10.5281/
 
 Release-specific DOIs can be found on the Zenodo webpage: click in the badge
 and find the DOI of the desired version in the version list.
+
+If you use the crystallization models or `crystallizationFoam`, please also
+cite:
+
+```bibtex
+@article{Li2026crystallization,
+  author  = {Li, Junjie and Qiu, Shirun and Kong, Bo},
+  title   = {Development and experimental validation of {CFD}--{PBM}
+             simulation for cooling crystallization using
+             quadrature-based moment methods},
+  journal = {AIChE Journal},
+  year    = {2026},
+  pages   = {e70777},
+  doi     = {10.1002/aic.70777},
+  url     = {https://aiche.onlinelibrary.wiley.com/doi/abs/10.1002/aic.70777}
+}
+```
 
 ## Contact information
 

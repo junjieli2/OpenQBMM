@@ -212,10 +212,13 @@ public:
             //- Recalculate the nodes from the moments of a cell; false where
             //  it cannot be inverted, the nodes then left as they were and the
             //  moments kept or rebuilt from them (keepMomentsIfNotRealizable)
+            //- Invert moments in a single cell and optionally rebuild them
+            //  from the resulting quadrature
             bool updateLocalQuadrature
             (
                 label celli,
-                bool keepMomentsIfNotRealizable = true
+                bool keepMomentsIfNotRealizable = true,
+                bool updateMomentsFromQuadrature = true
             );
 };
 

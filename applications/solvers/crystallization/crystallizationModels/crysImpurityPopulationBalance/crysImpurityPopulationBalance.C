@@ -493,7 +493,7 @@ crysImpurityPopulationBalance::validateConfiguration() const
         word(quadrature_.lookup("fieldMomentInversion"))
             != "basicMultivariateFieldMomentInversion"
      || word(advectionDict.lookup("univariateMomentAdvection"))
-            != "multivariateFirstOrderKineticScalar"
+            != "firstOrderKinetic"
      || word(fieldInversionDict.lookup("type")) != "conditional"
      || word(advectionInversionDict.lookup("type")) != "conditional"
     )
@@ -501,7 +501,7 @@ crysImpurityPopulationBalance::validateConfiguration() const
         FatalErrorInFunction
             << "The bivariate crystal model requires "
             << "basicMultivariateFieldMomentInversion, "
-            << "multivariateFirstOrderKineticScalar and conditional "
+            << "firstOrderKinetic advection and conditional "
             << "moment inversion for both cell and face quadratures."
             << abort(FatalError);
     }
@@ -654,13 +654,18 @@ crysImpurityPopulationBalance::validateConfiguration() const
     {
         const label maxDaughterOrder = (nL - 1) + 3*(2*nz - 1);
         const scalar probeAbscissa = sizeRef_.value();
+
+        // The daughter moment: the breakup source of a node is that less
+        // the moment of the parent
         const scalar probeValue =
-            breakupKernel_->daughterMoment
+            breakupKernel_->nodeSource
             (
-                maxDaughterOrder,
                 probeAbscissa,
-                true
-            );
+                probeAbscissa,
+                0,
+                maxDaughterOrder
+            )
+          + pow(probeAbscissa, maxDaughterOrder);
 
         if (probeValue != probeValue || Foam::mag(probeValue) > 1e100)
         {
@@ -937,12 +942,17 @@ crysImpurityPopulationBalance::breakupSource
             L
         );
 
-        scalar daughterTerm = breakupKernel_->daughterMoment
-        (
-            daughterOrder,
-            L,
-            true
-        );
+        // The daughter moment of order i + 3j: the breakup source of the
+        // node is that less the moment of the parent
+        scalar daughterTerm =
+            breakupKernel_->nodeSource
+            (
+                L,
+                node.d(celli, L),
+                celli,
+                daughterOrder
+            )
+          + pow(L, daughterOrder);
 
         if (j > 0)
         {

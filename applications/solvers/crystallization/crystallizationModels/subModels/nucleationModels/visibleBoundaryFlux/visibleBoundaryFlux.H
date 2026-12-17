@@ -20,8 +20,10 @@ Description
 
     for x >= 0 and an integer p >= 0. This is a population-transfer source,
     not physical nucleation: its M3 source must not be removed from dissolved
-    solute a second time. The model writes an unresolved-M3 reservoir whose
-    decrease matches the cumulative resolved M3 added by this source.
+    solute a second time, and crystalPopulationBalance, which recognises the
+    model by its type, leaves it out of the solute coupling. The model writes
+    an unresolved-M3 reservoir whose decrease matches the cumulative resolved
+    M3 added by this source.
 
 SourceFiles
     visibleBoundaryFlux.C
@@ -107,13 +109,6 @@ public:
     );
 
     virtual ~visibleBoundaryFlux();
-
-    //- This transfers an existing crystal population and therefore must not
-    //  contribute to the dissolved-solute source.
-    virtual bool contributesToSpeciesTransfer() const
-    {
-        return false;
-    }
 
     virtual scalar nucleationSource
     (

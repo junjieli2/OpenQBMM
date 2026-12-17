@@ -464,7 +464,7 @@ crysImpurityPopulationBalanceX::validateConfiguration() const
         word(quadrature_.lookup("fieldMomentInversion"))
             != "basicMultivariateFieldMomentInversion"
      || word(advectionDict.lookup("univariateMomentAdvection"))
-            != "multivariateFirstOrderKineticScalar"
+            != "firstOrderKinetic"
      || word(fieldInversionDict.lookup("type")) != "conditionalGQMOM"
      || word(advectionInversionDict.lookup("type")) != "conditionalGQMOM"
     )
@@ -472,7 +472,7 @@ crysImpurityPopulationBalanceX::validateConfiguration() const
         FatalErrorInFunction
             << "The (L,x) crystal model requires "
             << "basicMultivariateFieldMomentInversion, "
-            << "multivariateFirstOrderKineticScalar and conditionalGQMOM "
+            << "firstOrderKinetic advection and conditionalGQMOM "
             << "moment inversion for both cell and face quadratures."
             << abort(FatalError);
     }
@@ -611,8 +611,19 @@ crysImpurityPopulationBalanceX::validateConfiguration() const
     if (breakup_)
     {
         const label maxDaughterOrder = 2*nL - 1;
+        const scalar probeAbscissa = 1.0e-4;
+
+        // The daughter moment: the breakup source of a node is that less
+        // the moment of the parent
         const scalar probeValue =
-            breakupKernel_->daughterMoment(maxDaughterOrder, 1.0e-4, true);
+            breakupKernel_->nodeSource
+            (
+                probeAbscissa,
+                probeAbscissa,
+                0,
+                maxDaughterOrder
+            )
+          + pow(probeAbscissa, maxDaughterOrder);
 
         if (probeValue != probeValue || Foam::mag(probeValue) > 1e100)
         {
@@ -889,7 +900,7 @@ crysImpurityPopulationBalanceX::breakupSource
 
         source +=
             n*breakupKernel_->Kb(L, celli, environment)*pow(x, k)
-           *(breakupKernel_->daughterMoment(p, L, true) - pow(L, p));
+           *breakupKernel_->nodeSource(L, node.d(celli, L), celli, p);
     }
 
     return source;

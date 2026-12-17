@@ -639,7 +639,7 @@ crysDualImpurityPopulationBalance::validateConfiguration() const
             != "basicMultivariateFieldMomentInversion"
      || word(fieldInversion.lookup("type")) != "conditional"
      || word(advection.lookup("univariateMomentAdvection"))
-            != "multivariateFirstOrderKineticScalar"
+            != "firstOrderKinetic"
      || word(faceInversion.lookup("type")) != "conditional"
      || fieldSupports != wordList(3, "RPlus")
      || faceSupports != wordList(3, "RPlus")

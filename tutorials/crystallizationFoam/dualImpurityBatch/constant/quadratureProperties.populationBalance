@@ -53,7 +53,7 @@ nodes
 
 momentAdvection
 {
-    univariateMomentAdvection multivariateFirstOrderKineticScalar;
+    univariateMomentAdvection firstOrderKinetic;
 }
 
 // ************************************************************************* //

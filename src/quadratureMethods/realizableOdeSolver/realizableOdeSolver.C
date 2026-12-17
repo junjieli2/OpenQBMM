@@ -26,7 +26,6 @@ License
 \*---------------------------------------------------------------------------*/
 
 #include "realizableOdeSolver.H"
-#include <cmath>
 
 // * * * * * * * * * * * * * * * * Constructors  * * * * * * * * * * * * * * //
 
@@ -83,20 +82,6 @@ Foam::realizableOdeSolver<momentType, nodeType>::realizableOdeSolver
     if (localDtIO.typeHeaderOk<volScalarField>(true))
     {
         localDt_ == volScalarField(localDtIO, mesh);
-    }
-
-    forAll(localDt_, celli)
-    {
-        const scalar value = localDt_[celli];
-
-        if (!std::isfinite(value) || value <= 0.0)
-        {
-            FatalIOErrorInFunction(dict)
-                << "Field " << localDt_.name() << " has invalid entry "
-                << value << " at cell " << celli
-                << "; every entry must be finite and positive."
-                << exit(FatalIOError);
-        }
     }
 }
 

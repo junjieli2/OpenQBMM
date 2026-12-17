@@ -34,7 +34,7 @@ basicMultivariateMomentInversion
 
 momentAdvection
 {
-    univariateMomentAdvection multivariateFirstOrderKineticScalar;
+    univariateMomentAdvection firstOrderKinetic;
 
     basicMultivariateMomentInversion
     {

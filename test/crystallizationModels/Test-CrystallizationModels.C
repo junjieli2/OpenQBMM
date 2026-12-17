@@ -32,9 +32,9 @@ Description
       (K2SO4H2O, KDPH2O, LlysineH2O);
     - competitiveAdsorption and impurityIncorporationModel (CAM, BPS)
       coverage, inhibition, deposit ratio bounds, and zero-impurity limit;
-    - crystallization growthModel, nucleationModel (including
-      contributesToSpeciesTransfer() == false on visibleBoundaryFlux), and
-      breakupKernel::daughterMoment volume conservation;
+    - crystallization growthModel, nucleationModel (visibleBoundaryFlux
+      selected as the type crystalPopulationBalance recognises), and volume
+      conservation of the breakup source breakupKernel::nodeSource;
     - crystallizationPopulationBalanceModel::requiredImpurityFields mapping.
 
 \*---------------------------------------------------------------------------*/
@@ -45,6 +45,7 @@ Description
 #include "impurityIncorporationModel.H"
 #include "growthModel.H"
 #include "nucleationModel.H"
+#include "visibleBoundaryFlux.H"
 #include "breakupKernel.H"
 #include "crystallizationPopulationBalanceModel.H"
 
@@ -281,7 +282,7 @@ int main(int argc, char *argv[])
         Ci = dimensionedScalar("restoreCi", dimDensity, 2.0);
     }
 
-    // 4. Growth, nucleation (contributesToSpeciesTransfer), and breakup
+    // 4. Growth, nucleation (visibleBoundaryFlux), and breakup
     {
         dictionary gDict
         (
@@ -322,10 +323,15 @@ int main(int argc, char *argv[])
             populationBalanceSubModels::nucleationModel::New(nucDict, mesh)
         );
 
+        // crystalPopulationBalance leaves this source out of the solute
+        // coupling by recognising its type
         check
         (
-            "visibleBoundaryFlux::contributesToSpeciesTransfer() is false",
-            !nuc->contributesToSpeciesTransfer()
+            "visibleBoundaryFlux is selected as a visibleBoundaryFlux",
+            isA<populationBalanceSubModels::nucleationModels::visibleBoundaryFlux>
+            (
+                nuc()
+            )
         );
 
         dictionary brkDict
@@ -349,13 +355,15 @@ int main(int argc, char *argv[])
             populationBalanceSubModels::breakupKernel::New(brkDict, mesh)
         );
 
+        // The breakup source of a node is the moment of its daughters less
+        // that of the parent, zero for the volume
         const scalar L = 2.0e-4;
-        const scalar m3Daughter = brk->daughterMoment(3, L, true);
+        const scalar m3Source = brk->nodeSource(L, L, 0, 3);
 
         check
         (
-            "breakupKernel::daughterMoment conserves L^3",
-            mag(m3Daughter - pow3(L)) <= 1e-12*pow3(L)
+            "breakupKernel::nodeSource conserves L^3",
+            mag(m3Source) <= 1e-12*pow3(L)
         );
     }
 

@@ -458,29 +458,24 @@ Foam::List<Foam::supportType> Foam::fieldMomentInversion::momentSupports
         return modelSupports;
     }
 
-    // Conditional closures carry their per-coordinate supports in their
-    // dictionary; fall back to the model supports when none are listed
-    if (type == "conditional" || type == "conditionalGQMOM")
+    // The conditional quadrature of GQMOM is taken on the supports its
+    // dictionary lists for its coordinates, which it requires
+    if (type == "conditionalGQMOM")
     {
-        if (inversionDict.found("supports"))
+        const List<supportType> dictSupports
+        (
+            wordListToSupportTypeList(inversionDict.lookup("supports"))
+        );
+
+        if (dictSupports.size() != nDimensions)
         {
-            const List<supportType> dictSupports
-            (
-                wordListToSupportTypeList(inversionDict.lookup("supports"))
-            );
-
-            if (dictSupports.size() != nDimensions)
-            {
-                FatalIOErrorInFunction(inversionDict)
-                    << "supports has " << dictSupports.size()
-                    << " entries, expected " << nDimensions << nl
-                    << exit(FatalIOError);
-            }
-
-            return dictSupports;
+            FatalIOErrorInFunction(inversionDict)
+                << "supports has " << dictSupports.size()
+                << " entries, expected " << nDimensions << nl
+                << exit(FatalIOError);
         }
 
-        return modelSupports;
+        return dictSupports;
     }
 
     if (type == "sizeCHyQMOM" || type == "monoKinetic")

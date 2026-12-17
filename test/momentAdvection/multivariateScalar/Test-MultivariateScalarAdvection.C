@@ -28,7 +28,7 @@ Application
 
 Description
     Checks basicMultivariateFieldMomentInversion on volScalarMomentFieldSet
-    and multivariateFirstOrderKineticScalar advection on a periodic 1D mesh
+    and firstOrderKinetic advection on a periodic 1D mesh
     for a bivariate (L, x) scalar quadrature with supports (RPlus ZeroOne)
     inverted by conditionalGQMOM.
 
@@ -168,7 +168,7 @@ int main(int argc, char *argv[])
         );
     }
 
-    // 3. Construct multivariateFirstOrderKineticScalar advection
+    // 3. Construct firstOrderKinetic advection of the bivariate quadrature
     const label nCells = mesh.nCells();
     const scalar dx = 1.0/scalar(nCells);
     const scalar U0 = 1.0;

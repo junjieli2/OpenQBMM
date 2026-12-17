@@ -29,6 +29,7 @@ License
 \*---------------------------------------------------------------------------*/
 
 #include "crystalPopulationBalance.H"
+#include "visibleBoundaryFlux.H"
 #include "addToRunTimeSelectionTable.H"
 #include "zeroGradientFvPatchField.H"
 #include "uniformDimensionedFields.H"
@@ -757,10 +758,16 @@ Foam::PDFTransportModels::populationBalanceModels::crystalPopulationBalance
         {
             scalar source = 0.0;
 
+            // The visible-boundary flux moves crystals already in the
+            // population across the visibility boundary: it creates no solid
+            // from the solute, so its moment is not a species source
             if
             (
                 nucleation_
-             && !nucleationModel_->contributesToSpeciesTransfer()
+             && isA<populationBalanceSubModels::nucleationModels::visibleBoundaryFlux>
+                (
+                    nucleationModel_()
+                )
             )
             {
                 // Couple dissolved solute to the actual M3 increment produced

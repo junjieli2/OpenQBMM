@@ -1325,13 +1325,22 @@ twoPopulationBalanceSystem::addBreakupSources
         const scalar events = number*agglomerateBreakupKernel_->Kb(L, celli);
         volumeTransfer += f*events*pow3(L);
 
+        // The daughter moment of order k: the breakup source of the node is
+        // that less the moment of the parent
+        const scalar d = node.d(celli, L);
+        auto daughterMoment = [&](const label k)
+        {
+            return
+                agglomerateBreakupKernel_->nodeSource(L, d, celli, k)
+              + Foam::pow(L, k);
+        };
+
         forAll(singleSources, momenti)
         {
             const label k = singleOrders[momenti][0];
             if (k != 3 && f > 0)
             {
-                singleSources[momenti] += f*events
-                    *agglomerateBreakupKernel_->daughterMoment(k, L);
+                singleSources[momenti] += f*events*daughterMoment(k);
             }
         }
         forAll(agglomerateSources, momenti)
@@ -1340,8 +1349,7 @@ twoPopulationBalanceSystem::addBreakupSources
             if (k != 3)
             {
                 agglomerateSources[momenti] += events
-                    *((1 - f)*agglomerateBreakupKernel_->daughterMoment(k, L)
-                      - Foam::pow(L, k));
+                    *((1 - f)*daughterMoment(k) - Foam::pow(L, k));
             }
         }
     }

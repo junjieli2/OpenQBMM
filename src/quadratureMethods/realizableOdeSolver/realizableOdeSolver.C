@@ -381,13 +381,17 @@ void Foam::realizableOdeSolver<momentType, nodeType>::solve
     const labelList& velocityIndexes =
         quadrature.nodes()[0].velocityIndexes();
 
+    const bool updateMoments = updateMomentsFromQuadrature();
+
     forAll(moments[0], celli)
     {
-        //Info << "OLD MOMENTS" << moments << endl;
-
         // Storing old moments to recover from failed step
-        quadrature.updateLocalQuadrature(celli);
-        quadrature.updateLocalMoments(celli);
+        quadrature.updateLocalQuadrature(celli, true, updateMoments);
+
+        if (updateMoments)
+        {
+            quadrature.updateLocalMoments(celli);
+        }
 
         scalarList oldMoments(nMoments, Zero);
 
@@ -490,7 +494,7 @@ void Foam::realizableOdeSolver<momentType, nodeType>::solve
                         moments[mi][celli] = oldMoments[mi];
                     }
 
-                    quadrature.updateLocalQuadrature(celli);
+                    quadrature.updateLocalQuadrature(celli, true, updateMoments);
 
                     localT = globalDt;
                     timeComplete = true;
@@ -498,9 +502,12 @@ void Foam::realizableOdeSolver<momentType, nodeType>::solve
                 }
 
                 realizableUpdate1 =
-                        quadrature.updateLocalQuadrature(celli, false);
+                    quadrature.updateLocalQuadrature(celli, false, updateMoments);
 
-                quadrature.updateLocalMoments(celli);
+                if (updateMoments)
+                {
+                    quadrature.updateLocalMoments(celli);
+                }
 
                 // Second moment update
                 updateCellMomentSource(celli);
@@ -526,9 +533,12 @@ void Foam::realizableOdeSolver<momentType, nodeType>::solve
                 }
 
                 realizableUpdate2 =
-                    quadrature.updateLocalQuadrature(celli, false);
+                    quadrature.updateLocalQuadrature(celli, false, updateMoments);
 
-                quadrature.updateLocalMoments(celli);
+                if (updateMoments)
+                {
+                    quadrature.updateLocalMoments(celli);
+                }
 
                 // Third moment update
                 updateCellMomentSource(celli);
@@ -556,9 +566,23 @@ void Foam::realizableOdeSolver<momentType, nodeType>::solve
                 }
 
                 realizableUpdate3 =
-                    quadrature.updateLocalQuadrature(celli, false);
+                    quadrature.updateLocalQuadrature(celli, false, updateMoments);
 
-                quadrature.updateLocalMoments(celli);
+                if (updateMoments)
+                {
+                    quadrature.updateLocalMoments(celli);
+                }
+
+                if
+                (
+                    realizableUpdate1
+                 && realizableUpdate2
+                 && realizableUpdate3
+                 && !acceptMomentUpdate(celli)
+                )
+                {
+                    realizableUpdate3 = false;
+                }
 
                 if
                 (
@@ -583,7 +607,7 @@ void Foam::realizableOdeSolver<momentType, nodeType>::solve
                     }
 
                     // Updating local quadrature with old moments
-                    quadrature.updateLocalQuadrature(celli);
+                    quadrature.updateLocalQuadrature(celli, true, updateMoments);
 
                     localDt /= 2.0;
 
@@ -732,7 +756,7 @@ void Foam::realizableOdeSolver<momentType, nodeType>::solve
                 }
 
                 // Updating local quadrature with old moments
-                quadrature.updateLocalQuadrature(celli);
+                quadrature.updateLocalQuadrature(celli, true, updateMoments);
             }
         }
     }

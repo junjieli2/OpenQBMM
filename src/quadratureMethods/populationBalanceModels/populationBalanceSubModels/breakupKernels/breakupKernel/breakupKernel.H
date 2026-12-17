@@ -157,6 +157,20 @@ public:
             const label environment = 0
         ) const = 0;
 
+        //- Moment of the daughter distribution for coupled internal-coordinate
+        //  models reusing the configured daughter law
+        scalar daughterMoment
+        (
+            const label order,
+            const scalar abscissa,
+            const bool lengthBased = true
+        ) const
+        {
+            return lengthBased
+                ? daughterDistribution_->mD(order, abscissa)
+                : daughterDistribution_->mDMass(order, abscissa);
+        }
+
         //- Breakup frequency of a node from its size abscissa, diameter and
         //  density (zero where it has none) [1/s]; Kb of the abscissa unless
         //  a kernel on the diameter overrides it

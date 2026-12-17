@@ -120,6 +120,14 @@ public:
 
     // Member Functions
 
+        //- Whether this source creates new solid mass from dissolved solute.
+        //  Population-transfer models override this to return false so that
+        //  their third-moment source is not double-counted in species balances.
+        virtual bool contributesToSpeciesTransfer() const
+        {
+            return true;
+        }
+
         //- Rate of nucleation times the size of a nucleus to the given
         //  order, J x_0^k
         virtual scalar nucleationSource

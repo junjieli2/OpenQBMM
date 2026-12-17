@@ -149,14 +149,13 @@ class conditionalGQMOM
 
     // Private member functions
 
-        //- Create map for nodes
-        void setNodeMap
+        //- Build node indexes for mapped lists
+        void setNodeIndexes
         (
-            Map<label>& map,
+            DynamicList<labelList>& indexes,
             const label nDimensions,
             const labelList& nNodes,
             label dimi,
-            label& mi,
             labelList& pos
         );
 

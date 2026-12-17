@@ -929,7 +929,6 @@ crysImpurityPopulationBalanceX::crystallizationSource
     );
 
     const mappedPtrList<volScalarNode>& nodes = quadrature.nodes();
-    const bool lengthBased = nodes[0].lengthBased();
 
     forAll(nodes, nodei)
     {
@@ -944,7 +943,7 @@ crysImpurityPopulationBalanceX::crystallizationSource
 
         const scalar G =
             growthFactor
-           *max(growthModel_->Kg(node.d(celli, L), lengthBased), scalar(0));
+           *max(growthModel_->Kg(node.d(celli, L)), scalar(0));
 
         if (G <= 0)
         {

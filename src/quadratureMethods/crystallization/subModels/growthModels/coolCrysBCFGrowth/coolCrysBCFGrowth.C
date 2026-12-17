@@ -57,7 +57,7 @@ Foam::populationBalanceSubModels::growthModels::coolCrysBCFGrowth
     const fvMesh& mesh
 )
 :
-    growthModel(dict, mesh),
+    growthModel(dict, mesh, dimensionedScalar("Cg", dimVelocity, 1.0)),
     A_(dimensionedScalar("A", dimLength/dimTime, dict).value()),
     B_(readScalar(dict.lookup("B"))),
     sigma_
@@ -94,7 +94,6 @@ Foam::scalar
 Foam::populationBalanceSubModels::growthModels::coolCrysBCFGrowth::Kg
 (
     const scalar&,
-    const bool,
     const label
 ) const
 {

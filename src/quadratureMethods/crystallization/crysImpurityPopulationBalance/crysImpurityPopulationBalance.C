@@ -304,7 +304,7 @@ crysImpurityPopulationBalance::crysImpurityPopulationBalance
             growthDict.set
             (
                 "m2Name",
-                IOobject::groupName("moment.20", name)
+                IOobject::groupName("moment.2_0", name)
             );
         }
 

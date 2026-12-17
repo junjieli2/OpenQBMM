@@ -133,15 +133,14 @@ Foam::multivariateMomentInversions::conditionalGQMOM::conditionalGQMOM
     {
         label nDimensions = dimi + 1;
         labelList pos(nDimensions);
-        label mi = 0;
-        Map<label> nodeMap(0);
-        setNodeMap(nodeMap, nDimensions, nNodes_, 0, mi, pos);
-        label nCmpts = nodeMap.size();
+        DynamicList<labelList> condNodeIndexes;
+        setNodeIndexes(condNodeIndexes, nDimensions, nNodes_, 0, pos);
+        label nCmpts = condNodeIndexes.size();
 
         conditionalWeights_.set
         (
             dimi,
-            new mappedScalarList(nCmpts, nodeMap, Zero)
+            new mappedScalarList(nCmpts, condNodeIndexes, Zero)
         );
     }
 
@@ -152,11 +151,10 @@ Foam::multivariateMomentInversions::conditionalGQMOM::conditionalGQMOM
 
         label nDimensions = dimi + 1;
         labelList pos(nDimensions);
-        label mi = 0;
-        Map<label> conditionalMap(0);
-        setNodeMap(conditionalMap, nDimensions, nNodesCM, 0, mi, pos);
+        DynamicList<labelList> conditionalIndexes;
+        setNodeIndexes(conditionalIndexes, nDimensions, nNodesCM, 0, pos);
 
-        label nCmpts = conditionalMap.size();
+        label nCmpts = conditionalIndexes.size();
 
         conditionalMoments_.set
         (
@@ -169,7 +167,7 @@ Foam::multivariateMomentInversions::conditionalGQMOM::conditionalGQMOM
             conditionalMoments_[dimi].set
             (
                 dimj,
-                new mappedList<scalar>(nCmpts, conditionalMap, Zero)
+                new mappedList<scalar>(nCmpts, conditionalIndexes, Zero)
             );
         }
     }
@@ -178,10 +176,9 @@ Foam::multivariateMomentInversions::conditionalGQMOM::conditionalGQMOM
     {
         label nDimensions = dimi;
         labelList pos(nDimensions);
-        label mi = 0;
-        Map<label> VRMap(0);
-        setNodeMap(VRMap, nDimensions, nNodes_, 0, mi, pos);
-        label nCmpts = VRMap.size();
+        DynamicList<labelList> VRIndexes;
+        setNodeIndexes(VRIndexes, nDimensions, nNodes_, 0, pos);
+        label nCmpts = VRIndexes.size();
 
         invVR_.set
         (
@@ -189,7 +186,7 @@ Foam::multivariateMomentInversions::conditionalGQMOM::conditionalGQMOM
             new mappedList<scalarSquareMatrix>
             (
                 nCmpts,
-                VRMap,
+                VRIndexes,
                 scalarSquareMatrix(nNodes_[dimi], scalar(0))
             )
         );
@@ -374,39 +371,26 @@ bool Foam::multivariateMomentInversions::conditionalGQMOM::invert
     return true;
 }
 
-void Foam::multivariateMomentInversions::conditionalGQMOM::setNodeMap
+void Foam::multivariateMomentInversions::conditionalGQMOM::setNodeIndexes
 (
-    Map<label>& map,
+    DynamicList<labelList>& indexes,
     const label nDimensions,
     const labelList& nNodes,
     label dimi,
-    label& mi,
     labelList& pos
 )
 {
-    if (dimi == 0)
-    {
-        label size = 1;
-        for (label nodei = 0; nodei < nDimensions; nodei++)
-        {
-            size *= nNodes[nodei];
-        }
-
-        map = Map<label>(size);
-    }
-
     if (dimi < nDimensions)
     {
         for (label i = 0; i < nNodes[dimi]; i++)
         {
             pos[dimi] = i;
-            setNodeMap(map, nDimensions, nNodes, dimi + 1, mi, pos);
+            setNodeIndexes(indexes, nDimensions, nNodes, dimi + 1, pos);
         }
     }
     else
     {
-        map.insert(mappedList<scalar>::listToLabel(pos), mi);
-        mi++;
+        indexes.append(pos);
     }
 }
 

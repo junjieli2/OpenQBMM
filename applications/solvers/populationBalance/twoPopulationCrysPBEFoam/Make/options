@@ -61,7 +61,6 @@ EXE_LIBS = \
     $(FOAM_MODULE_LIBBIN)/libmomentSets.so \
     $(FOAM_MODULE_LIBBIN)/libmomentInversion.so \
     $(FOAM_MODULE_LIBBIN)/libfieldMomentInversion.so \
-    $(FOAM_MODULE_LIBBIN)/libquadratureApproximation.so \
     $(FOAM_MODULE_LIBBIN)/libmomentAdvection.so \
     $(FOAM_MODULE_LIBBIN)/libPDFTransportModel.so \
     $(FOAM_MODULE_LIBBIN)/libpopulationBalance.so \

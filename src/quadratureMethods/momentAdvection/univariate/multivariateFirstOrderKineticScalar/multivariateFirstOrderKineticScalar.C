@@ -64,7 +64,7 @@ multivariateFirstOrderKineticScalar
         nMoments_,
         nodesNei_,
         nDimensions_,
-        moments_.map(),
+        moments_.indexes(),
         moments_.supports()
     ),
     momentsOwn_
@@ -73,17 +73,17 @@ multivariateFirstOrderKineticScalar
         nMoments_,
         nodesOwn_,
         nDimensions_,
-        moments_.map(),
+        moments_.indexes(),
         moments_.supports()
     ),
     momentFieldInverter_(),
     nNodes_(quadrature.nodes().size())
 {
-    const Map<label> nodeMap(quadrature.nodes().map());
+    const labelListList& nodeIndexes = quadrature.nodeIndexes();
 
-    nodes_.reset(new mappedPtrList<volScalarNode>(nNodes_, nodeMap));
-    nodesNei_.reset(new mappedPtrList<surfaceScalarNode>(nNodes_, nodeMap));
-    nodesOwn_.reset(new mappedPtrList<surfaceScalarNode>(nNodes_, nodeMap));
+    nodes_.reset(new mappedPtrList<volScalarNode>(nNodes_, nodeIndexes));
+    nodesNei_.reset(new mappedPtrList<surfaceScalarNode>(nNodes_, nodeIndexes));
+    nodesOwn_.reset(new mappedPtrList<surfaceScalarNode>(nNodes_, nodeIndexes));
 
     mappedPtrList<volScalarNode>& nodes = nodes_();
     mappedPtrList<surfaceScalarNode>& nodesNei = nodesNei_();

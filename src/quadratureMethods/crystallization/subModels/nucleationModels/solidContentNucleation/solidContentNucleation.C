@@ -61,7 +61,7 @@ Foam::word resolveSolidContentMomentName
     (
         Foam::IOobject::groupName
         (
-            Foam::IOobject::groupName("moment", "30"),
+            Foam::IOobject::groupName("moment", "3_0"),
             momentGroup
         )
     );
@@ -69,6 +69,20 @@ Foam::word resolveSolidContentMomentName
     if (mesh.foundObject<Foam::volScalarField>(bivariateName))
     {
         return bivariateName;
+    }
+
+    const Foam::word legacyBivariateName
+    (
+        Foam::IOobject::groupName
+        (
+            Foam::IOobject::groupName("moment", "30"),
+            momentGroup
+        )
+    );
+
+    if (mesh.foundObject<Foam::volScalarField>(legacyBivariateName))
+    {
+        return legacyBivariateName;
     }
 
     const Foam::word legacyName

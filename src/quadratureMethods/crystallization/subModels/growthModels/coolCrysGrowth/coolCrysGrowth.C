@@ -53,7 +53,7 @@ Foam::populationBalanceSubModels::growthModels::coolCrysGrowth
     const fvMesh& mesh
 )
 :
-    growthModel(dict, mesh),
+    growthModel(dict, mesh, dimensionedScalar("Cg", dimVelocity, 1.0)),
     Cg_
     (
         dict.lookupOrDefault
@@ -89,14 +89,12 @@ Foam::scalar
 Foam::populationBalanceSubModels::growthModels::coolCrysGrowth
 ::Kg
 (
-    const scalar& abscissa,
-    const bool lengthBased,
+    const scalar& d,
     const label environment
 ) const
 {
     const label celli = activeCelli_;
-    (void)abscissa;
-    (void)lengthBased;
+    (void)d;
     (void)environment;
 
     scalar G = 0.0;

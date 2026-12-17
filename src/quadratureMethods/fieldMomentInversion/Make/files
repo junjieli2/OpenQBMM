@@ -2,6 +2,6 @@ fieldMomentInversion/fieldMomentInversion.C
 fieldMomentInversion/newFieldMomentInversion.C
 basicFieldMomentInversion/basicFieldMomentInversion.C
 basicScalarFieldMomentInversion/basicScalarFieldMomentInversion.C
-basicVelocityFieldMomentInversion/basicVelocityFieldMomentInversion.C
+basicMultivariateFieldMomentInversion/basicMultivariateFieldMomentInversion.C
 
 LIB = $(FOAM_MODULE_LIBBIN)/libfieldMomentInversion

@@ -55,7 +55,7 @@ Foam::populationBalanceSubModels::growthModels::coolCrysSizeEffectGrowth
     const fvMesh& mesh
 )
 :
-    growthModel(dict, mesh),
+    growthModel(dict, mesh, dimensionedScalar("Cg", dimVelocity, 1.0)),
     Cg_
     (
         dict.lookupOrDefault
@@ -146,23 +146,14 @@ Foam::scalar
 Foam::populationBalanceSubModels::growthModels::coolCrysSizeEffectGrowth
 ::Kg
 (
-    const scalar& abscissa,
-    const bool lengthBased,
+    const scalar& d,
     const label environment
 ) const
 {
     const label celli = activeCelli_;
     (void)environment;
 
-    const scalar Li =
-        lengthBased
-      ? abscissa
-      :
-        // When lengthBased is false, assume the abscissa is a volume-like
-        // coordinate and map it to a characteristic length through cbrt.
-        Foam::cbrt(max(abscissa, SMALL));
-
-    const scalar G = growthRateForLength(Li, celli);
+    const scalar G = growthRateForLength(d, celli);
     const_cast<volScalarField&>(GField_)[celli] = G;
 
     return G;
@@ -196,7 +187,7 @@ void Foam::populationBalanceSubModels::growthModels::coolCrysSizeEffectGrowth
         const scalar d = node.d(celli, bAbscissa);
         const scalar numberDensity =
             node.numberDensity(celli, node.weight()[celli], bAbscissa);
-        const scalar G = Kg(d, node.lengthBased());
+        const scalar G = Kg(d);
 
         if (std::isfinite(numberDensity) && std::isfinite(G) && numberDensity > SMALL)
         {
@@ -239,7 +230,7 @@ void Foam::populationBalanceSubModels::growthModels::coolCrysSizeEffectGrowth
         const scalar d = node.d(celli, bAbscissa);
         const scalar numberDensity =
             node.numberDensity(celli, node.weight()[celli], bAbscissa);
-        const scalar G = Kg(d, node.lengthBased());
+        const scalar G = Kg(d);
 
         if (std::isfinite(numberDensity) && std::isfinite(G) && numberDensity > SMALL)
         {

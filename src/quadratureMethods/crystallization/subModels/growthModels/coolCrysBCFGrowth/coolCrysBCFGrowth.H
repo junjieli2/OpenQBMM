@@ -114,8 +114,7 @@ public:
         //- Growth rate dL/dt in the cell set by phaseSpaceConvection
         virtual scalar Kg
         (
-            const scalar& abscissa,
-            const bool lengthBased,
+            const scalar& d,
             const label environment = 0
         ) const override;
 

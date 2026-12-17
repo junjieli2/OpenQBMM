@@ -95,3 +95,6 @@ log.*
 *.C.orig
 *.H.orig
 *.rej
+
+# Python bytecode of the scripts in bin
+__pycache__/

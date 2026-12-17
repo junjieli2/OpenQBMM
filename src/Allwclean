@@ -13,5 +13,7 @@ wclean libso quadratureMethods/momentAdvection
 wclean libso quadratureMethods/PDFTransportModels
 wclean libso quadratureMethods/populationBalanceModels
 wclean libso quadratureMethods/mixingModels
+wclean libso quadratureMethods/interfacialTransferModels
+wclean libso quadratureMethods/crystallization
 
 #------------------------------------------------------------------------------

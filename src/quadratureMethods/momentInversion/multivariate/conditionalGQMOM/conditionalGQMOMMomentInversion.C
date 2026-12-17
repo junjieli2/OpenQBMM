@@ -90,6 +90,7 @@ Foam::multivariateMomentInversions::conditionalGQMOM::conditionalGQMOM
     (
         dict.lookupOrDefault<scalar>("conditionalVarianceTolerance", 1e-8)
     ),
+    varianceExcess_(0),
     primaryScale_(1.0),
     clipToSupports_(true),
     nClipped_(0)
@@ -234,6 +235,7 @@ bool Foam::multivariateMomentInversions::conditionalGQMOM::invert
 {
     reset();
     nClipped_ = 0;
+    varianceExcess_ = 0;
 
     forAll(invVR_, dimi)
     {
@@ -721,8 +723,15 @@ bool Foam::multivariateMomentInversions::conditionalGQMOM::cycleAlphaWheeler
               ? mean*(1.0 - mean)
               : sqr(mean);
 
-            singleNode =
-                variance <= varianceTolerance_*max(varianceScale, scalar(SMALL));
+            const scalar scale = max(varianceScale, scalar(SMALL));
+            if (variance < -varianceTolerance_*scale)
+            {
+                // Preserve the realizable subset, but distinguish a genuine
+                // violation from a vanishing spread in the field diagnostics.
+                varianceExcess_ = max(varianceExcess_, -variance/scale);
+            }
+
+            singleNode = variance <= varianceTolerance_*scale;
         }
 
         // Fewer than three realizable moments carry no usable variance

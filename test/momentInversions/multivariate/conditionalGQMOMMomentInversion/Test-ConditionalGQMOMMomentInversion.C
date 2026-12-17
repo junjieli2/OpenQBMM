@@ -400,6 +400,30 @@ void testZeroVarianceFallbackAndClipping()
         "conditionalGQMOM zero-variance fallback"
     );
 
+    multivariateMomentSet perturbed(moments);
+    perturbed({0, 2}) -= 1e-12;
+    if (!inverter.invert(perturbed) || inverter.beyondMomentSpace())
+    {
+        FatalErrorInFunction
+            << "Round-off in conditional variance was reported as invalid."
+            << exit(FatalError);
+    }
+
+    perturbed({0, 2}) -= 0.01;
+    if
+    (
+        !inverter.invert(perturbed)
+     || !inverter.beyondMomentSpace()
+     || inverter.momentSpaceExcess() <= 0
+     || !inverter.invert(moments)
+     || inverter.beyondMomentSpace()
+    )
+    {
+        FatalErrorInFunction
+            << "Incorrect negative variance diagnostic or stale state."
+            << exit(FatalError);
+    }
+
     // Perturb conditional mean above 1 to verify clipping & nClipped()
     moments({0, 1}) = w0[0]*0.25 + w0[1]*1.05;
     moments({1, 1}) = w0[0]*L0[0]*0.25 + w0[1]*L0[1]*1.05;

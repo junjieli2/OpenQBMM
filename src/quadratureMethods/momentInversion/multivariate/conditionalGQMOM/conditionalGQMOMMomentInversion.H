@@ -39,7 +39,8 @@ Description
         a Gauss rule on the same moments;
       - a conditional distribution whose variance vanishes, or is slightly
         negative after the Vandermonde solve, is represented by one node at
-        the conditional mean instead of failing the inversion;
+        the conditional mean instead of failing the inversion. Larger
+        negative variances are reported through beyondMomentSpace();
       - a conditional moment set that is only partly realizable is inverted
         with its realizable subset, and the conditional mean is optionally
         clipped to the support;
@@ -146,6 +147,9 @@ class conditionalGQMOM
         //- Relative conditional variance below which one node is used
         scalar varianceTolerance_;
 
+        //- Largest relative negative variance beyond round-off
+        scalar varianceExcess_;
+
         //- Scale of the primary coordinate used during the inversion
         scalar primaryScale_;
 
@@ -232,6 +236,16 @@ public:
         virtual label nClipped() const
         {
             return nClipped_;
+        }
+
+        virtual bool beyondMomentSpace() const
+        {
+            return varianceExcess_ > 0;
+        }
+
+        virtual scalar momentSpaceExcess() const
+        {
+            return varianceExcess_;
         }
 
         //- Return the smallest accepted value for m0

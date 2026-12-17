@@ -17,8 +17,12 @@ coupled to the two liquid balances.
 from __future__ import annotations
 
 import math
+import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 CASE = Path(__file__).resolve().parent
@@ -57,7 +61,7 @@ def close(label: str, actual: float, expected: float, rtol: float) -> None:
         )
 
 
-def validate() -> None:
+def validate(case: Path = CASE) -> None:
     # These constants mirror populationBalanceProperties and the initial fields.
     temperature, solute0, impurity0 = 298.15, 150.0, 2.0
     ki, ks, growth_coefficient = 0.5, 0.01, 1.0e-6
@@ -96,8 +100,8 @@ def validate() -> None:
         ]
 
     lengths, xs = state[0:4], state[4:8]
-    time_dir = CASE / "100"
-    start_dir = CASE / "0"
+    time_dir = case / "100"
+    start_dir = case / "0"
 
     def field(directory: Path, p: int, k: int) -> float:
         return internal_scalar(directory / f"moment.{p}_{k}.populationBalance")
@@ -144,9 +148,35 @@ def validate() -> None:
     )
 
 
+def check_euler() -> None:
+    """Repeat with a smaller fixed step for first-order source integration."""
+    with tempfile.TemporaryDirectory() as tmp:
+        case = Path(tmp)
+        for name in ("0", "constant", "system"):
+            shutil.copytree(CASE / name, case / name)
+        # Edit only the target entries so the constants retain full precision.
+        for path, entry, value in (
+            ("constant/populationBalanceProperties", "solveOde", "false"),
+            ("system/controlDict", "deltaT", "0.1"),
+            ("system/controlDict", "writeInterval", "1000"),
+        ):
+            target = case / path
+            modified, count = re.subn(
+                rf"(?m)^\s*{entry}\s+[^;]+;", f"{entry} {value};", target.read_text()
+            )
+            if count != 1:
+                raise ValidationError(f"expected one {entry} in {path}")
+            target.write_text(modified)
+        subprocess.run(["crystallizationFoam"], cwd=case, check=True,
+                       env=dict(os.environ, PWD=str(case)), stdout=subprocess.DEVNULL)
+        validate(case)
+
+
 if __name__ == "__main__":
     try:
         validate()
+        if "--check-euler" in sys.argv:
+            check_euler()
     except (OSError, ValueError, ValidationError) as error:
         print(f"FAIL: {error}", file=sys.stderr)
         sys.exit(1)

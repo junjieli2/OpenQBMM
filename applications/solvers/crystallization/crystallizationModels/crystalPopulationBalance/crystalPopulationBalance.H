@@ -105,6 +105,12 @@ class crystalPopulationBalance
         //- Switch for concentration coupling through crystal mass transfer
         Switch speciesCoupled_;
 
+        //- Maximum fraction of dissolved solute consumed in a global step
+        scalar speciesConsumptionLimit_;
+
+        //- Common factor for all orders at the current cell and ODE stage
+        scalar sourceScale_;
+
         //- Nucleation model
         autoPtr
         <
@@ -230,6 +236,7 @@ class crystalPopulationBalance
         //- Apply the camera observation operator to the reconstructed nodes
         void updateObservedMoments();
 
+        bool visibilityTransfer() const;
         void calcSpeciesTransfer(const scalarField& m3BeforeSources);
 
 public:

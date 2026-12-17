@@ -30,6 +30,7 @@ License
 
 #include "crystalPopulationBalance.H"
 #include "visibleBoundaryFlux.H"
+#include "EulerDdtScheme.H"
 #include "addToRunTimeSelectionTable.H"
 #include "zeroGradientFvPatchField.H"
 #include "uniformDimensionedFields.H"
@@ -131,6 +132,11 @@ Foam::PDFTransportModels::populationBalanceModels::crystalPopulationBalance
     breakup_(dict.lookupOrDefault("breakup", false)),
     saturation_(dict.lookup("saturation")),
     speciesCoupled_(dict.lookupOrDefault("speciesCoupled", false)),
+    speciesConsumptionLimit_
+    (
+        dict.lookupOrDefault<scalar>("speciesConsumptionLimit", 0.9)
+    ),
+    sourceScale_(1),
     nucleationModel_(),
     growthModel_(),
     diffusionModel_
@@ -386,6 +392,20 @@ Foam::PDFTransportModels::populationBalanceModels::crystalPopulationBalance
 
     updateCharacteristicLengths();
 
+    if (!(speciesConsumptionLimit_ > 0 && speciesConsumptionLimit_ <= 1))
+    {
+        FatalIOErrorInFunction(dict)
+            << "speciesConsumptionLimit must lie in (0, 1]."
+            << exit(FatalIOError);
+    }
+
+    if (speciesCoupled() && !fixedSize_ && quadrature_.nMoments() < 4)
+    {
+        FatalIOErrorInFunction(dict)
+            << "Species transfer requires the third size moment."
+            << exit(FatalIOError);
+    }
+
     if (speciesCoupled() && !growthModel_)
     {
         FatalErrorInFunction
@@ -454,8 +474,35 @@ Foam::PDFTransportModels::populationBalanceModels::crystalPopulationBalance
 
 void
 Foam::PDFTransportModels::populationBalanceModels::crystalPopulationBalance
-::updateCellMomentSource(const label)
-{}
+::updateCellMomentSource(const label celli)
+{
+    sourceScale_ = 1;
+    if (!speciesCoupled_)
+    {
+        return;
+    }
+
+    // Bound the positive rate at every stage, using the same factor for
+    // all moments. Internal population transfers do not consume solute.
+    const labelList order(1, 3);
+    scalar rate = growthModel_->phaseSpaceConvection(order, celli, quadrature_);
+    if (nucleation_ && !visibilityTransfer())
+    {
+        rate += nucleationModel_->nucleationSource(3, celli);
+    }
+
+    const scalar demand =
+        rate*shapeFactor_.value()*rhop_.value()*phi_.mesh().time().deltaTValue();
+    if (demand > 0)
+    {
+        const volScalarField& C = phi_.mesh().lookupObject<volScalarField>("C");
+        sourceScale_ = min
+        (
+            scalar(1),
+            speciesConsumptionLimit_*max(C[celli], scalar(0))/demand
+        );
+    }
+}
 
 
 Foam::scalar
@@ -473,26 +520,21 @@ Foam::PDFTransportModels::populationBalanceModels::crystalPopulationBalance
 
     if (nucleation_)
     {
-        source += 
-            nucleationModel_->nucleationSource
-            (
-                momentOrder[0], 
-                celli
-            );
-    }
-    
-    if (growth_)
-    {
-        source +=
-            growthModel_->phaseSpaceConvection
-            (
-                momentOrder,
-                celli,
-                quadrature
-            );
+        const scalar birth =
+            nucleationModel_->nucleationSource(momentOrder[0], celli);
+        source += visibilityTransfer() ? birth : sourceScale_*birth;
     }
 
-    
+    if (growth_)
+    {
+        source += sourceScale_*growthModel_->phaseSpaceConvection
+        (
+            momentOrder,
+            celli,
+            quadrature
+        );
+    }
+
     if (aggregation_)
     {
         source +=
@@ -516,9 +558,6 @@ Foam::PDFTransportModels::populationBalanceModels::crystalPopulationBalance
             );
     }
 
-
-//    if(celli == 0) 
-//        Info << "source celli0 momentOrder: " << momentOrder[0] << tab <<  source << endl ;
 
     return source;
     
@@ -546,7 +585,7 @@ bool
 Foam::PDFTransportModels::populationBalanceModels::crystalPopulationBalance
 ::solveMomentSources() const
 {
-    if (nucleation_ || growth_ || aggregation_)
+    if (nucleation_ || growth_ || aggregation_ || breakup_)
     {
         return odeType::solveSources_;
     }
@@ -717,138 +756,46 @@ Foam::PDFTransportModels::populationBalanceModels::crystalPopulationBalance
 }
 
 
+bool
+Foam::PDFTransportModels::populationBalanceModels::crystalPopulationBalance
+::visibilityTransfer() const
+{
+    return
+        nucleation_
+     && isA<populationBalanceSubModels::nucleationModels::visibleBoundaryFlux>
+        (
+            nucleationModel_()
+        );
+}
+
+
 void
 Foam::PDFTransportModels::populationBalanceModels::crystalPopulationBalance
 ::calcSpeciesTransfer(const scalarField& m3BeforeSources)
 {
     SYact_ = dimensionedScalar("zero", dimDensity/dimTime, 0.0);
 
-
-    if(speciesCoupled())
+    if (speciesCoupled_ && solveMomentSources())
     {
+        const scalar invDt = 1/phi_.mesh().time().deltaTValue();
+        const scalar density = shapeFactor_.value()*rhop_.value();
+        const volScalarMoment& m3 = quadrature_.moments()(3);
+        const bool transfer = visibilityTransfer();
 
-        labelList momentOrder(1);
-        momentOrder[0] = 3;
-        
-        // phaseSpaceConvection returns dimensionless dm3/dt
-        
-        scalar srcFactor = shapeFactor_.value() * rhop_.value();
-        
-        static bool firstTime = true;
-        if (firstTime)
+        forAll(SYact_, celli)
         {
-            Info<< "calcSpeciesTransfer parameters:" << nl
-                << "  shapeFactor = " << shapeFactor_.value() << nl
-                << "  rhop = " << rhop_.value() << " kg/m³" << nl
-                << "  srcFactor = " << srcFactor << " kg" << endl;
-            firstTime = false;
-        }
-
-        scalar maxSource = 0.0;
-        scalar maxSYact = 0.0;
-        const volScalarMomentFieldSet& moments = quadrature_.moments();
-        const volScalarField& C = phi_.mesh().lookupObject<volScalarField>("C");
-        const scalar dt = phi_.mesh().time().deltaTValue();
-        const scalar invDt = 1.0 / (dt + SMALL);
-        const scalar maxSYact_abs = 100.0; 
-        
-
-        
-        forAll(d_, celli)
-        {
-            scalar source = 0.0;
-
-            // The visible-boundary flux moves crystals already in the
-            // population across the visibility boundary: it creates no solid
-            // from the solute, so its moment is not a species source
-            if
+            // The prescribed visibility flux is constant over this step.
+            // Return dissolved mass on dissolution without a second cap.
+            const scalar internalRate =
+                transfer ? nucleationModel_->nucleationSource(3, celli) : 0;
+            SYact_[celli] = density*
             (
-                nucleation_
-             && isA<populationBalanceSubModels::nucleationModels::visibleBoundaryFlux>
-                (
-                    nucleationModel_()
-                )
-            )
-            {
-                // Couple dissolved solute to the actual M3 increment produced
-                // by the ODE solve, then remove the visibility-transfer part.
-                // Aggregation is M3-conservative, so the remainder is the
-                // physically coupled growth/dissolution increment.
-                source =
-                    (moments[3][celli] - m3BeforeSources[celli])*invDt
-                  - nucleationModel_->nucleationSource(momentOrder[0], celli);
-            }
-            else
-            {
-                source = growthModel_->phaseSpaceConvection
-                (
-                    momentOrder,
-                    celli,
-                    quadrature_
-                );
-
-                if (nucleation_)
-                {
-                    source += nucleationModel_->nucleationSource(momentOrder[0], celli);
-                }
-            }
-
-            scalar SYact_final = 0.0;
-
-            // calculate the source term
-            scalar SYact_calc = srcFactor * source;
-
-            // dissolution limit logic (for SYact_calc < 0)
-            if (SYact_calc < -SMALL)
-            {
-                // check A: whether there are particles (using M0 to judge)
-                // if there are few particles, do not allow dissolution
-                if (moments[0][celli] < 1)
-                {
-                    SYact_calc = 0.0;
-                }
-                else
-                {
-                    // check B: mass conservation limit
-                    // existing mass [kg/m3] = srcFactor * M3
-                    scalar existingMass = srcFactor * moments[3][celli];
-                    
-                    scalar maxDissolutionRate = existingMass * invDt;
-                    
-                    if (mag(SYact_calc) > maxDissolutionRate)
-                    {
-                        SYact_final = -0.9 * maxDissolutionRate;
-                    }
-                    else
-                    {
-                        SYact_final = SYact_calc;
-                    }
-                } 
-            }
-            else
-            {
-                const scalar maxSYact_local = 0.9 * max(C[celli], SMALL) * invDt;
-
-                SYact_final = min(SYact_calc, min(maxSYact_local, maxSYact_abs));
-            }   
-
-            SYact_[celli] = SYact_final;
-
-            maxSource = max(maxSource, mag(source));
-            maxSYact = max(maxSYact, mag(SYact_[celli]));
-            
-            // warning logic (optional, suggest only alarm when growth is limited, dissolution is usually normal)
-            if (mag(SYact_calc) > mag(SYact_final) + SMALL && phi_.mesh().time().timeIndex() % 100 == 0)
-            {
-                Info<< "  max |source| (dm3/dt) = " << maxSource << " 1/s" << nl
-                    << "  max |SYact| = " << maxSYact << " kg/(m³·s)" << endl;
-            }
-        
+                (m3[celli] - m3BeforeSources[celli])*invDt - internalRate
+            );
         }
-
     }
-    SYact_.correctBoundaryConditions();
 
+    SYact_.correctBoundaryConditions();
 }
 
 
@@ -871,8 +818,7 @@ Foam::PDFTransportModels::populationBalanceModels::crystalPopulationBalance
     // moment advection and diffusion  
     this->momentAdvection_().update();
 
-    // List of moment transport equations
-    PtrList<fvScalarMatrix> momentEqns(quadrature_.nMoments());
+    fv::EulerDdtScheme<scalar> momentDdt(phi_.mesh());
 
     // Solve moment transport equations
     forAll(quadrature_.moments(), mEqni)
@@ -884,7 +830,7 @@ Foam::PDFTransportModels::populationBalanceModels::crystalPopulationBalance
 
         fvScalarMatrix mEqn
         (
-            fvm::ddt(m)
+            momentDdt.fvmDdt(m)
             + momentAdvection_().divMoments()[mEqni]
             ==
             implicitMomentSource(m)
@@ -903,15 +849,14 @@ Foam::PDFTransportModels::populationBalanceModels::crystalPopulationBalance
 
         this->checkCorrectMoments();
 
-        // Store transported M3 before local ODE sources so a population-
-        // transfer nucleation model can be excluded from the solute balance
-        // while growth is coupled from the actual, discretely integrated M3.
-        const scalarField m3BeforeSources
-        (
-            quadrature_.moments()[3].primitiveField()
-        );
-
         quadrature_.updateQuadrature();
+
+        // Only the local source step exchanges mass with dissolved solute.
+        scalarField m3BeforeSources;
+        if (speciesCoupled_ && solveMomentSources())
+        {
+            m3BeforeSources = quadrature_.moments()(3).primitiveField();
+        }
 
         if (solveMomentSources())
         {

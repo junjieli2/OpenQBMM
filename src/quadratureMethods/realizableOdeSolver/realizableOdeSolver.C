@@ -237,6 +237,8 @@ void Foam::realizableOdeSolver<momentType, nodeType>::solve
     // it means the same number of halvings whatever the step of the case
     const scalar minLocalDt = minLocalDt_*globalDt;
 
+    const bool updateMoments = updateMomentsFromQuadrature();
+
     //- Use Euler explicit to update moments due to sources
     if (!solveOde_)
     {
@@ -266,8 +268,22 @@ void Foam::realizableOdeSolver<momentType, nodeType>::solve
                 moments[mi][celli] += globalDt*cellSources[mi];
             }
 
-            quadrature.updateLocalQuadrature(celli, true);
-            quadrature.updateLocalMoments(celli);
+            const bool inverted =
+                quadrature.updateLocalQuadrature(celli, true, updateMoments);
+
+            if (updateMoments)
+            {
+                // Preserve the original projection for the default models.
+                quadrature.updateLocalMoments(celli);
+            }
+
+            if ((!inverted && !updateMoments) || !acceptMomentUpdate(celli))
+            {
+                FatalErrorInFunction
+                    << "Explicit Euler source step rejected in cell " << celli
+                    << ". Reduce deltaT or enable solveOde for sub-stepping."
+                    << exit(FatalError);
+            }
         }
 
         forAll(moments, mi)
@@ -380,8 +396,6 @@ void Foam::realizableOdeSolver<momentType, nodeType>::solve
     // quadrature of scalars
     const labelList& velocityIndexes =
         quadrature.nodes()[0].velocityIndexes();
-
-    const bool updateMoments = updateMomentsFromQuadrature();
 
     forAll(moments[0], celli)
     {

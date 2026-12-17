@@ -145,7 +145,7 @@ def validate() -> None:
     actual: dict[tuple[int, int], float] = {}
 
     for p, k in orders:
-        field_name = f"moment.{p}{k}.populationBalance"
+        field_name = f"moment.{p}_{k}.populationBalance"
         actual[(p, k)] = internal_scalar(time_dir / field_name)
         close(field_name, actual[(p, k)], expected_moment(p, k, time_value), rtol=5.0e-6, atol=1.0e-12)
 

@@ -100,7 +100,7 @@ def validate() -> None:
     start_dir = CASE / "0"
 
     def field(directory: Path, p: int, k: int) -> float:
-        return internal_scalar(directory / f"moment.{p}{k}.populationBalance")
+        return internal_scalar(directory / f"moment.{p}_{k}.populationBalance")
 
     # The source step is split from the species equations (deltaT = 1 s),
     # which limits the agreement with the fully coupled reference.

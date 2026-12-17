@@ -171,7 +171,7 @@ def validate() -> None:
     actual_moments: dict[tuple[int, int], float] = {}
 
     for order in orders:
-        suffix = f"{order[0]}{order[1]}"
+        suffix = f"{order[0]}_{order[1]}"
         field_name = f"moment.{suffix}.populationBalance"
         actual = internal_scalar(time_dir / field_name)
         expected = moment(final_nodes, *order)

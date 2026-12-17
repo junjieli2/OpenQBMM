@@ -144,7 +144,7 @@ def validate() -> None:
     start_dir = CASE / "0"
 
     def field(directory: Path, p: int, k: int) -> float:
-        return internal_scalar(directory / f"moment.{p}{k}.populationBalance")
+        return internal_scalar(directory / f"moment.{p}_{k}.populationBalance")
 
     m30_0 = field(start_dir, 3, 0)
     m31_0 = field(start_dir, 3, 1)

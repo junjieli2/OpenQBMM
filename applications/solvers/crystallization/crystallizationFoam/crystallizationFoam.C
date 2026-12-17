@@ -116,6 +116,7 @@ int main(int argc, char *argv[])
     }
 
     #include "CourantNo.H"
+    maxCo = min(maxCo, populationBalance->realizableCo());
     #include "setInitialDeltaT.H"
 
     // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
@@ -126,6 +127,8 @@ int main(int argc, char *argv[])
     {
         #include "readDyMControls.H"
         #include "CourantNo.H"
+        // readDyMControls reloads maxCo from controlDict each step.
+        maxCo = min(maxCo, populationBalance->realizableCo());
         #include "setDeltaT.H"
 
         ++runTime;

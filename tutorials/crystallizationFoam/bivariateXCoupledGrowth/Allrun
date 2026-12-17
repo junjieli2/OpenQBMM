@@ -10,6 +10,6 @@ application=$(getApplication)
 runStep blockMesh
 runStep $application
 
-python3 validate.py
+python3 validate.py --check-euler
 
 # ----------------------------------------------------------------- end-of-file

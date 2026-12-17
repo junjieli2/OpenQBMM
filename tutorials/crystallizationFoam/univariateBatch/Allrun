@@ -9,5 +9,6 @@ application=$(getApplication)
 
 runStep blockMesh
 runStep $application
+python3 validate.py
 
 # ----------------------------------------------------------------- end-of-file

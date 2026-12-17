@@ -35,7 +35,12 @@ Description
     - crystallization growthModel, nucleationModel (visibleBoundaryFlux
       selected as the type crystalPopulationBalance recognises), and volume
       conservation of the breakup source breakupKernel::nodeSource;
-    - crystallizationPopulationBalanceModel::requiredImpurityFields mapping.
+    - crystallizationPopulationBalanceModel::requiredImpurityFields mapping;
+    - realizableOdeSolver explicit Euler hooks (updateMomentsFromQuadrature and
+      acceptMomentUpdate);
+    - crystalPopulationBalance source conservation (solveSources false, growth,
+      speciesConsumptionLimit, standalone breakup, and readIfModified);
+    - crysImpurityPopulationBalanceX budget-limited explicit Euler acceptance.
 
 \*---------------------------------------------------------------------------*/
 
@@ -48,6 +53,8 @@ Description
 #include "visibleBoundaryFlux.H"
 #include "breakupKernel.H"
 #include "crystallizationPopulationBalanceModel.H"
+#include "quadratureApproximations.H"
+#include "realizableOdeSolver.H"
 
 #include <cmath>
 
@@ -72,6 +79,74 @@ void check(const word& name, const bool ok, const string& detail = "")
         Info<< "    FAILED: " << name << " " << detail.c_str() << nl;
     }
 }
+
+
+class eulerHookProbe
+:
+    public realizableOdeSolver<volScalarMoment, volScalarNode>
+{
+    bool updateMoments_;
+    mutable label updateMomentsCalls_;
+    label acceptCalls_;
+
+protected:
+
+    virtual void updateCellMomentSource(const label)
+    {}
+
+    virtual bool updateMomentsFromQuadrature() const
+    {
+        updateMomentsCalls_++;
+        return updateMoments_;
+    }
+
+    virtual bool acceptMomentUpdate(const label)
+    {
+        acceptCalls_++;
+        return true;
+    }
+
+    virtual scalar cellMomentSource
+    (
+        const labelList& momentOrder,
+        const label,
+        const scalarQuadratureApproximation&,
+        const label
+    )
+    {
+        return momentOrder[0] == 0 ? 1.0e5 : 0.0;
+    }
+
+public:
+
+    eulerHookProbe
+    (
+        const fvMesh& mesh,
+        const dictionary& dict,
+        const bool updateMoments
+    )
+    :
+        realizableOdeSolver<volScalarMoment, volScalarNode>(mesh, dict),
+        updateMoments_(updateMoments),
+        updateMomentsCalls_(0),
+        acceptCalls_(0)
+    {}
+
+    void run(scalarQuadratureApproximation& quadrature)
+    {
+        this->solve(quadrature, 0);
+    }
+
+    label updateMomentsCalls() const
+    {
+        return updateMomentsCalls_;
+    }
+
+    label acceptCalls() const
+    {
+        return acceptCalls_;
+    }
+};
 
 } // End anonymous namespace
 
@@ -414,6 +489,447 @@ int main(int argc, char *argv[])
             (
                 "twoPopulationBalanceSystem", emptyDict
             ).empty()
+        );
+    }
+
+    // 6. realizableOdeSolver explicit Euler hooks
+    surfaceScalarField phi
+    (
+        IOobject("phi", runTime.timeName(), mesh, IOobject::NO_READ, IOobject::NO_WRITE),
+        mesh,
+        dimensionedScalar("zero", dimVolume/dimTime, 0.0)
+    );
+
+    runTime.setDeltaT(0.2);
+
+    {
+        scalarQuadratureApproximation quad
+        (
+            "uniTest",
+            mesh,
+            List<supportType>(1, supportType::RPlus)
+        );
+        const scalar m3Before = quad.moments()(3)[0];
+
+        dictionary probeDict
+        (
+            IStringStream
+            (
+                "odeCoeffs"
+                "{"
+                "    solveSources true;"
+                "    solveOde     false;"
+                "    ATol         1e-8;"
+                "    RTol         1e-4;"
+                "    fac          0.9;"
+                "    facMin       0.5;"
+                "    facMax       2.0;"
+                "    minLocalDt   1e-6;"
+                "}"
+            )()
+        );
+
+        eulerHookProbe probe(mesh, probeDict, false);
+        probe.run(quad);
+
+        check
+        (
+            "explicit Euler calls updateMomentsFromQuadrature()",
+            probe.updateMomentsCalls() >= 1
+        );
+        check
+        (
+            "explicit Euler calls acceptMomentUpdate() per cell",
+            probe.acceptCalls() == mesh.nCells()
+        );
+        check
+        (
+            "explicit Euler preserves primary moment when updateMoments=false",
+            mag(quad.moments()(3)[0] - m3Before) <= 1e-14*m3Before
+        );
+    }
+
+    // 7. crystalPopulationBalance conservation, limits, breakup, readIfModified
+    IOdictionary populationBalanceProperties
+    (
+        IOobject
+        (
+            "populationBalanceProperties",
+            runTime.constant(),
+            mesh,
+            IOobject::NO_READ,
+            IOobject::NO_WRITE,
+            true
+        )
+    );
+
+    {
+        const scalar rhopVal = 2666.0;
+        const scalar kvVal = 0.523598775598;
+        const scalar density = rhopVal*kvVal;
+        const scalar dt = runTime.deltaTValue();
+
+        auto makeCrystalDict = [&](const string& extraCoeffs, const string& odeExtra)
+        {
+            return dictionary
+            (
+                IStringStream
+                (
+                    "populationBalanceModel crystal;"
+                    "crystalCoeffs"
+                    "{"
+                    "    sizeDefault 1e-6;"
+                    "    minM0 1.0;"
+                    "    rhop 2666.0;"
+                    "    shapeFactor 0.523598775598;"
+                    "    saturation on;"
+                    "    saturationModel { solutionSaturationModel K2SO4H2O; }"
+                    "    aggregation off;"
+                    "    nucleation off;"
+                    "    diffusionModel { diffusionModel none; }"
+                    "    growthModel"
+                    "    {"
+                    "        growthModel coolCrysSizeEffectGrowth;"
+                    "        minAbscissa 1e-9;"
+                    "        maxAbscissa 2e-3;"
+                    "        CgGrowth CgGrowth [0 1 -1 0 0 0 0] 9e-5;"
+                    "        powCoeff 1.95;"
+                    "        Lc Lc [0 0 1 0 0 0 0] 400e-6;"
+                    "        qSize 4;"
+                    "    }"
+                    "    breakupKernel"
+                    "    {"
+                    "        breakupKernel powerLaw;"
+                    "        Cb Cb [0 0 -1 0 0 0 0] 1;"
+                    "        abscissaExponent 0;"
+                    "        daughterDistribution"
+                    "        {"
+                    "            daughterDistribution symmetricFragmentation;"
+                    "        }"
+                    "    }"
+                  + extraCoeffs
+                  + "    odeCoeffs"
+                    "    {"
+                  + odeExtra
+                  + "        ATol 1e-8;"
+                    "        RTol 1e-4;"
+                    "        fac 0.9;"
+                    "        facMin 0.5;"
+                    "        facMax 2.0;"
+                    "        minLocalDt 1e-6;"
+                    "    }"
+                    "}"
+                )()
+            );
+        };
+
+        // 7a. solveSources false: no solute loss when supersaturated
+        {
+            C = dimensionedScalar("C", dimDensity, 200.0);
+            sigma = (C - Csat)/max(Csat, dimensionedScalar("minCsat", dimDensity, SMALL));
+
+            populationBalanceProperties.clear();
+            populationBalanceProperties.merge
+            (
+                makeCrystalDict
+                (
+                    "speciesCoupled on; growth on; breakup off;",
+                    "solveSources false;"
+                )
+            );
+
+            autoPtr<crystallizationPopulationBalanceModel> pb
+            (
+                crystallizationPopulationBalanceModel::New
+                (
+                    "uniTest",
+                    populationBalanceProperties,
+                    phi
+                )
+            );
+
+            const volScalarField& m3 =
+                mesh.lookupObject<volScalarField>("moment.3.uniTest");
+            const scalar m3Before = m3[0];
+
+            pb->solve();
+
+            check
+            (
+                "crystal solveSources=false yields zero SYact",
+                mag(pb->SYact()[0]) <= SMALL
+            );
+            check
+            (
+                "crystal solveSources=false preserves M3",
+                mag(m3[0] - m3Before) <= 1e-14*m3Before
+            );
+            check
+            (
+                "crystal readIfModified reads crystalCoeffs/odeCoeffs",
+                pb->readIfModified()
+            );
+        }
+
+        // 7b. Coupled growth: exact discrete M3/SYact mass balance
+        {
+            populationBalanceProperties.clear();
+            populationBalanceProperties.merge
+            (
+                makeCrystalDict
+                (
+                    "speciesCoupled on; growth on; breakup off;",
+                    "solveSources true;"
+                )
+            );
+
+            autoPtr<crystallizationPopulationBalanceModel> pb
+            (
+                crystallizationPopulationBalanceModel::New
+                (
+                    "uniTest",
+                    populationBalanceProperties,
+                    phi
+                )
+            );
+
+            const volScalarField& m3 =
+                mesh.lookupObject<volScalarField>("moment.3.uniTest");
+            const scalar m3Before = m3[0];
+
+            pb->solve();
+
+            const scalar solidDelta = density*(m3[0] - m3Before);
+            const scalar liquidDelta = pb->SYact()[0]*dt;
+
+            check
+            (
+                "crystal coupled growth produces positive SYact",
+                liquidDelta > 0.0
+            );
+            check
+            (
+                "crystal coupled growth matches discrete M3 increment",
+                mag(liquidDelta - solidDelta) <= 1e-12*max(solidDelta, SMALL)
+            );
+        }
+
+        // 7c. speciesConsumptionLimit bounds both M3 and SYact conservatively
+        {
+            populationBalanceProperties.clear();
+            populationBalanceProperties.merge
+            (
+                makeCrystalDict
+                (
+                    "speciesConsumptionLimit 1e-5; speciesCoupled on; growth on; breakup off;",
+                    "solveSources true;"
+                )
+            );
+
+            autoPtr<crystallizationPopulationBalanceModel> pb
+            (
+                crystallizationPopulationBalanceModel::New
+                (
+                    "uniTest",
+                    populationBalanceProperties,
+                    phi
+                )
+            );
+
+            const volScalarField& m3 =
+                mesh.lookupObject<volScalarField>("moment.3.uniTest");
+            const scalar m3Before = m3[0];
+
+            pb->solve();
+
+            const scalar expected = 1e-5*C[0];
+            const scalar solidDelta = density*(m3[0] - m3Before);
+            const scalar liquidDelta = pb->SYact()[0]*dt;
+
+            check
+            (
+                "crystal speciesConsumptionLimit caps SYact*dt",
+                mag(liquidDelta - expected) <= 1e-10*expected
+            );
+            check
+            (
+                "crystal speciesConsumptionLimit conserves solid/liquid mass",
+                mag(liquidDelta - solidDelta) <= 1e-12*expected
+            );
+        }
+
+        // 7d. Standalone breakup increases M0 while conserving M3
+        {
+            populationBalanceProperties.clear();
+            populationBalanceProperties.merge
+            (
+                makeCrystalDict
+                (
+                    "speciesCoupled off; growth off; breakup on;",
+                    "solveSources true;"
+                )
+            );
+
+            autoPtr<crystallizationPopulationBalanceModel> pb
+            (
+                crystallizationPopulationBalanceModel::New
+                (
+                    "uniTest",
+                    populationBalanceProperties,
+                    phi
+                )
+            );
+
+            const volScalarField& m0 =
+                mesh.lookupObject<volScalarField>("moment.0.uniTest");
+            const volScalarField& m3 =
+                mesh.lookupObject<volScalarField>("moment.3.uniTest");
+            const scalar m0Before = m0[0];
+            const scalar m3Before = m3[0];
+
+            pb->solve();
+
+            check
+            (
+                "crystal standalone breakup increases M0",
+                m0[0] > m0Before
+            );
+            check
+            (
+                "crystal standalone breakup conserves M3",
+                mag(m3[0] - m3Before) <= 1e-12*m3Before
+            );
+        }
+    }
+
+    // 8. crysImpurityPopulationBalanceX budget-limited explicit Euler acceptance
+    {
+        C = dimensionedScalar("C", dimDensity, 150.0);
+        Ci = dimensionedScalar("Ci", dimDensity, 2.0);
+        sigma = (C - Csat)/max(Csat, dimensionedScalar("minCsat", dimDensity, SMALL));
+        runTime.setDeltaT(1.0);
+
+        populationBalanceProperties.clear();
+        populationBalanceProperties.merge
+        (
+            dictionary
+            (
+                IStringStream
+                (
+                    "populationBalanceModel crysImpurityPopulationBalanceX;"
+                    "crysImpurityPopulationBalanceXCoeffs"
+                    "{"
+                    "    rhop 2666.0;"
+                    "    shapeFactor 0.523598775598;"
+                    "    speciesCoupled on;"
+                    "    speciesConsumptionLimit 1e-5;"
+                    "    nucleation off;"
+                    "    growth on;"
+                    "    aggregation off;"
+                    "    breakup off;"
+                    "    diffusionModel { diffusionModel none; }"
+                    "    growthModel"
+                    "    {"
+                    "        growthModel coolCrysGrowth;"
+                    "        minAbscissa 1e-9;"
+                    "        maxAbscissa 1e-2;"
+                    "        CgGrowth CgGrowth [0 1 -1 0 0 0 0] 1e-6;"
+                    "        powCoeff 1;"
+                    "    }"
+                    "    impurityCoeffs"
+                    "    {"
+                    "        impurityIncorporationModel CAM;"
+                    "        soluteField C;"
+                    "        impurityField Ci;"
+                    "        Ki Ki [-1 3 0 0 0 0 0] 0.5;"
+                    "        Ks Ks [-1 3 0 0 0 0 0] 0.01;"
+                    "        eta 0.01;"
+                    "        rhoi 1200.0;"
+                    "        surfaceFactor 3.14159265359;"
+                    "        xNucleation 0;"
+                    "    }"
+                    "    odeCoeffs"
+                    "    {"
+                    "        solveSources true;"
+                    "        solveOde false;"
+                    "        ATol 1e-8;"
+                    "        RTol 1e-4;"
+                    "        fac 0.9;"
+                    "        facMin 0.5;"
+                    "        facMax 2.0;"
+                    "        minLocalDt 1e-6;"
+                    "    }"
+                    "}"
+                )()
+            )
+        );
+
+        autoPtr<crystallizationPopulationBalanceModel> pb
+        (
+            crystallizationPopulationBalanceModel::New
+            (
+                "bivXTest",
+                populationBalanceProperties,
+                phi
+            )
+        );
+
+        const volScalarField& m30 =
+            mesh.lookupObject<volScalarField>("moment.3_0.bivXTest");
+        const volScalarField& m31 =
+            mesh.lookupObject<volScalarField>("moment.3_1.bivXTest");
+        const scalar hostFactor = 2666.0*0.523598775598;
+        const scalar dt = runTime.deltaTValue();
+        const scalar m31Before = m31[0];
+        const scalar initialHostMass = C[0] + hostFactor*m30[0];
+        bool allStepsBounded = true;
+        bool allStepsConserved = true;
+        scalar totalImpurityTransfer = 0.0;
+
+        for (label stepi = 0; stepi < 5; stepi++)
+        {
+            ++runTime;
+            const scalar m30Before = m30[0];
+            const scalar hostBudget = 1e-5*C[0];
+
+            pb->solve();
+
+            const scalar hostTransfer = pb->SYact()[0]*dt;
+            const scalar hostSolid = hostFactor*(m30[0] - m30Before);
+            const scalar hostScale = max(hostBudget, hostFactor*m30Before);
+
+            allStepsBounded =
+                allStepsBounded
+             && mag(hostTransfer - hostBudget) <= 1e-10*hostBudget;
+            allStepsConserved =
+                allStepsConserved
+             && mag(hostTransfer - hostSolid) <= 1e-12*hostScale;
+
+            C[0] -= hostTransfer;
+            Ci[0] -= pb->SIact(0)[0]*dt;
+            totalImpurityTransfer += pb->SIact(0)[0]*dt;
+            sigma =
+                (C - Csat)
+               /max(Csat, dimensionedScalar("minCsat", dimDensity, SMALL));
+        }
+
+        const scalar finalHostMass = C[0] + hostFactor*m30[0];
+
+        check
+        (
+            "crysImpurityX explicit Euler accepts 5 budget-limited steps",
+            allStepsBounded
+        );
+        check
+        (
+            "crysImpurityX explicit Euler conserves host mass across steps",
+            allStepsConserved
+         && mag(finalHostMass - initialHostMass) <= 1e-12*initialHostMass
+        );
+        check
+        (
+            "crysImpurityX explicit Euler transfers positive impurity",
+            totalImpurityTransfer > 0.0 && m31[0] > m31Before
         );
     }
 

@@ -147,8 +147,11 @@ class conditionalGQMOM
         //- Relative conditional variance below which one node is used
         scalar varianceTolerance_;
 
-        //- Largest relative negative variance beyond round-off
-        scalar varianceExcess_;
+        //- Whether the last inversion encountered moments outside moment space
+        bool beyondMomentSpace_;
+
+        //- Largest moment-space excess reported by the last inversion
+        scalar momentSpaceExcess_;
 
         //- Scale of the primary coordinate used during the inversion
         scalar primaryScale_;
@@ -240,12 +243,12 @@ public:
 
         virtual bool beyondMomentSpace() const
         {
-            return varianceExcess_ > 0;
+            return beyondMomentSpace_;
         }
 
         virtual scalar momentSpaceExcess() const
         {
-            return varianceExcess_;
+            return momentSpaceExcess_;
         }
 
         //- Return the smallest accepted value for m0

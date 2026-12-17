@@ -442,6 +442,53 @@ void testZeroVarianceFallbackAndClipping()
             << exit(FatalError);
     }
 
+    // Boundary-mean conditional states (e.g. pure nuclei at x = 0 alongside
+    // impure seeds) must not trigger false beyondMomentSpace() warnings due to
+    // Vandermonde round-off when mean*(1 - mean) vanishes.
+    {
+        const scalarList bw({1.0e5, 1.0e9});
+        const scalarList bL({5.0e-6, 1.5e-4});
+        const scalarList bx({0.0, 0.2857142857142857});
+
+        multivariateMomentSet boundaryMoments(moments);
+
+        forAll(momentOrders, mi)
+        {
+            const labelList& order = momentOrders[mi];
+            scalar m = 0.0;
+
+            forAll(bw, i)
+            {
+                m += bw[i]*pow(bL[i], order[0])*pow(bx[i], order[1]);
+            }
+
+            boundaryMoments(order) = m;
+        }
+
+        if (!inverter.invert(boundaryMoments) || inverter.beyondMomentSpace())
+        {
+            FatalErrorInFunction
+                << "Boundary-mean conditional state (x = 0) triggered "
+                << "failure or false beyondMomentSpace() diagnostic "
+                << "(excess = " << inverter.momentSpaceExcess() << ")."
+                << exit(FatalError);
+        }
+
+        const mappedList<scalar> boundaryReconstructed
+        (
+            reconstructMoments(inverter, momentOrders, nodeIndexes)
+        );
+
+        checkMomentConservation
+        (
+            boundaryReconstructed,
+            boundaryMoments,
+            momentOrders,
+            1e-10,
+            "conditionalGQMOM boundary-mean (x = 0)"
+        );
+    }
+
     // Unrealizable primary moments (negative first moment on RPlus) must
     // return false
     multivariateMomentSet badMoments(moments);

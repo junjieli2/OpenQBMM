@@ -55,6 +55,7 @@ class crysDualImpurityPopulationBalance
     Switch nucleation_;
     Switch growth_;
     Switch speciesCoupled_;
+    scalar speciesConsumptionLimit_;
 
     autoPtr<populationBalanceSubModels::nucleationModel> nucleationModel_;
     autoPtr<populationBalanceSubModels::diffusionModel> diffusionModel_;

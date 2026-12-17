@@ -882,15 +882,15 @@ Foam::PDFTransportModels::populationBalanceModels::crystalPopulationBalance
 }
 
 
-bool 
+bool
 Foam::PDFTransportModels::populationBalanceModels::crystalPopulationBalance
 ::readIfModified()
 {
     odeType::read
     (
-        populationBalanceProperties_
+        populationBalanceProperties_.subDict(type() + "Coeffs")
     );
-    
+
     return true;
 }
 

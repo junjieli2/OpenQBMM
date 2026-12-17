@@ -150,10 +150,13 @@ volScalarField alphat
         "alphat",
         runTime.timeName(),
         mesh,
-        IOobject::MUST_READ,
+        temperatureMode == "transport"
+      ? IOobject::MUST_READ
+      : IOobject::READ_IF_PRESENT,
         IOobject::AUTO_WRITE
     ),
-    mesh
+    mesh,
+    dimensionedScalar("alphat", dimViscosity, 0.0)
 );
 
 IOdictionary populationBalanceProperties
@@ -207,16 +210,38 @@ dimensionedScalar Sct
     crystalCoeffs.getOrDefault<scalar>("Sct", 0.7)
 );
 
-autoPtr<solutionSaturationModel> saturationModel
+autoPtr<solutionSaturationModel> saturationModel;
+
+if (crystalCoeffs.found("saturationModel"))
+{
+    saturationModel =
+        solutionSaturationModel::New
+        (
+            crystalCoeffs.subDict("saturationModel"),
+            mesh
+        );
+}
+
+volScalarField Csat
 (
-    solutionSaturationModel::New
+    IOobject
     (
-        crystalCoeffs.subDict("saturationModel"),
-        mesh
-    )
+        "Csat",
+        runTime.timeName(),
+        mesh,
+        IOobject::NO_READ,
+        IOobject::NO_WRITE
+    ),
+    mesh,
+    dimensionedScalar("zero", dimDensity, 0.0),
+    fvPatchFieldBase::zeroGradientType()
 );
 
-volScalarField Csat(saturationModel->Csat(T));
+if (saturationModel)
+{
+    Csat = saturationModel->Csat(T);
+    Csat.correctBoundaryConditions();
+}
 
 volScalarField sigma
 (
@@ -228,9 +253,16 @@ volScalarField sigma
         IOobject::NO_READ,
         IOobject::AUTO_WRITE
     ),
-    (C - Csat)/max(Csat, dimensionedScalar("minCsat", dimDensity, SMALL)),
+    mesh,
+    dimensionedScalar("zero", dimless, 0.0),
     fvPatchFieldBase::zeroGradientType()
 );
+
+if (saturationModel)
+{
+    sigma =
+        (C - Csat)/max(Csat, dimensionedScalar("minCsat", dimDensity, SMALL));
+}
 sigma.correctBoundaryConditions();
 
 uniformDimensionedScalarField rhop

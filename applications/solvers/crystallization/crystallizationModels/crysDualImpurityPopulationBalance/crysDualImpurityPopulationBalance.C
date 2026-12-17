@@ -66,6 +66,10 @@ crysDualImpurityPopulationBalance::crysDualImpurityPopulationBalance
     nucleation_(dict.lookupOrDefault("nucleation", true)),
     growth_(dict.lookupOrDefault("growth", true)),
     speciesCoupled_(dict.lookupOrDefault("speciesCoupled", true)),
+    speciesConsumptionLimit_
+    (
+        dict.lookupOrDefault<scalar>("speciesConsumptionLimit", 0.9)
+    ),
     nucleationModel_(),
     diffusionModel_
     (
@@ -487,6 +491,13 @@ crysDualImpurityPopulationBalance::crysDualImpurityPopulationBalance
     ),
     crystallizationSourceScale_(phi.mesh().nCells(), 1.0)
 {
+    if (!(speciesConsumptionLimit_ > 0 && speciesConsumptionLimit_ <= 1))
+    {
+        FatalIOErrorInFunction(dict)
+            << "speciesConsumptionLimit must lie in (0, 1]."
+            << exit(FatalIOError);
+    }
+
     if
     (
         dict.lookupOrDefault("aggregation", false)
@@ -972,19 +983,35 @@ crysDualImpurityPopulationBalance::updateCellMomentSource(const label celli)
         );
 
     scalar scale = 1.0;
-    if (hostRate > SMALL)
-    {
-        scale = min(scale, 0.9*max(C_[celli], scalar(0))*invDt/hostRate);
-    }
-    if (impurity1Rate > SMALL)
+    if (hostRate > 0.0)
     {
         scale =
-            min(scale, 0.9*max(Ci1_[celli], scalar(0))*invDt/impurity1Rate);
+            min
+            (
+                scale,
+                speciesConsumptionLimit_*max(C_[celli], scalar(0))*invDt
+               /hostRate
+            );
     }
-    if (impurity2Rate > SMALL)
+    if (impurity1Rate > 0.0)
     {
         scale =
-            min(scale, 0.9*max(Ci2_[celli], scalar(0))*invDt/impurity2Rate);
+            min
+            (
+                scale,
+                speciesConsumptionLimit_*max(Ci1_[celli], scalar(0))*invDt
+               /impurity1Rate
+            );
+    }
+    if (impurity2Rate > 0.0)
+    {
+        scale =
+            min
+            (
+                scale,
+                speciesConsumptionLimit_*max(Ci2_[celli], scalar(0))*invDt
+               /impurity2Rate
+            );
     }
     crystallizationSourceScale_[celli] = max(scale, scalar(0));
 }

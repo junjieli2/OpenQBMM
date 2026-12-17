@@ -1,6 +1,8 @@
+#!/usr/bin/env python3
 """Short conservation checks in disposable copies of the batch case."""
 
 import math
+import os
 from pathlib import Path
 import re
 import shutil
@@ -32,7 +34,8 @@ def run(case, mode):
         shutil.copytree(Path(__file__).parent / name, case / name,
                         ignore=shutil.ignore_patterns("polyMesh"))
 
-    transport = mode == "transport"
+    transport = mode in ("transport", "coupledTransport")
+    coupled_transport = mode == "coupledTransport"
     breakup = mode == "breakup"
     control = case / "system/controlDict"
     props = case / "constant/populationBalanceProperties"
@@ -46,7 +49,7 @@ def run(case, mode):
         edit(props, "speciesCoupled", "speciesConsumptionLimit 1e-5;\n    speciesCoupled")
     if mode == "disabled":
         edit(props, "ATol", "solveSources false;\n        ATol")
-    if breakup or transport:
+    if breakup or mode == "transport":
         edit(props, r"speciesCoupled\s+on;", "speciesCoupled off;")
         edit(props, "growth on;", "growth off;")
     if breakup:
@@ -77,8 +80,14 @@ def run(case, mode):
              r"internalField.*;", f"internalField {field};")
 
     for command in ("blockMesh", "crystallizationFoam"):
-        result = subprocess.run([command], cwd=case, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, text=True)
+        result = subprocess.run(
+            [command],
+            cwd=case,
+            env=dict(os.environ, PWD=str(case)),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
         if result.returncode:
             raise RuntimeError(result.stdout[-3000:])
 
@@ -99,7 +108,7 @@ def run(case, mode):
     density = 2666 * 0.523598775598
     check(sum(solute) + density * sum(m3),
           200 * len(weights) + density * sum(weights) * 1e-12)
-    if mode not in ("growth", "limited"):
+    if mode not in ("growth", "limited", "coupledTransport"):
         check(sum(m3), sum(weights) * 1e-12)
     if breakup and m0[0] <= weights[0]:
         raise ValueError("Breakup did not increase particle count")
@@ -107,6 +116,9 @@ def run(case, mode):
         check(solute[0], 200 * (1 - 1e-5))
     if mode == "growth" and solute[0] >= 200:
         raise ValueError("Expected growth to consume solute")
+    if coupled_transport:
+        if sum(solute) >= 200 * len(weights) or sum(m3) <= sum(weights) * 1e-12:
+            raise ValueError("Expected coupled transport growth to consume solute and grow M3")
     if transport:
         check(sum(m0), sum(weights))
         if math.isclose(m0[0], weights[0]):
@@ -115,6 +127,13 @@ def run(case, mode):
 
 
 if __name__ == "__main__":
-    for scenario in ("disabled", "growth", "limited", "breakup", "transport"):
+    for scenario in (
+        "disabled",
+        "growth",
+        "limited",
+        "breakup",
+        "transport",
+        "coupledTransport",
+    ):
         with tempfile.TemporaryDirectory() as tmp:
             run(Path(tmp), scenario)

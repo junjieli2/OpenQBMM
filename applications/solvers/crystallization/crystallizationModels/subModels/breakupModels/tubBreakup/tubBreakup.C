@@ -122,7 +122,7 @@ Foam::populationBalanceSubModels::breakupKernels::tubBreakup::Kb
     const scalar b = 0.2159 * pow(G, 1.85);
     const scalar g = b * pow(abscissa, 2);
     
-    // 更新 gField_
+    // Update gField_
     const_cast<volScalarField&>(gField_)[celli] = g;
 
     return g;

@@ -72,13 +72,16 @@
     C.clamp_range(minC, maxC);
     C.correctBoundaryConditions();
 
-    Csat = saturationModel->Csat(T);
-    Csat.correctBoundaryConditions();
+    if (saturationModel)
+    {
+        Csat = saturationModel->Csat(T);
+        Csat.correctBoundaryConditions();
 
-    sigma =
-        (C - Csat)
-       /max(Csat, dimensionedScalar("minCsat", dimDensity, SMALL));
-    sigma.correctBoundaryConditions();
+        sigma =
+            (C - Csat)
+           /max(Csat, dimensionedScalar("minCsat", dimDensity, SMALL));
+        sigma.correctBoundaryConditions();
+    }
 
     Info<< "C equation solved. Min/max C = " << gMin(C) << " / " << gMax(C)
         << endl;

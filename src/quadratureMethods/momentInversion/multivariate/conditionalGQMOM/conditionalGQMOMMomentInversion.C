@@ -90,7 +90,8 @@ Foam::multivariateMomentInversions::conditionalGQMOM::conditionalGQMOM
     (
         dict.lookupOrDefault<scalar>("conditionalVarianceTolerance", 1e-8)
     ),
-    varianceExcess_(0),
+    beyondMomentSpace_(false),
+    momentSpaceExcess_(0),
     primaryScale_(1.0),
     clipToSupports_(true),
     nClipped_(0)
@@ -139,6 +140,17 @@ Foam::multivariateMomentInversions::conditionalGQMOM::conditionalGQMOM
                     nPureMoments_[dimi],
                     momentOrders_[mi][dimi] + 1
                 );
+        }
+    }
+
+    for (label dimi = 1; dimi < nPureMoments_.size(); dimi++)
+    {
+        if (nPureMoments_[dimi] < 2)
+        {
+            FatalIOErrorInFunction(dict)
+                << "Direction " << dimi << " has only " << nPureMoments_[dimi]
+                << " moment(s); conditionalGQMOM requires at least 2."
+                << exit(FatalIOError);
         }
     }
 
@@ -235,7 +247,8 @@ bool Foam::multivariateMomentInversions::conditionalGQMOM::invert
 {
     reset();
     nClipped_ = 0;
-    varianceExcess_ = 0;
+    beyondMomentSpace_ = false;
+    momentSpaceExcess_ = 0;
 
     forAll(invVR_, dimi)
     {
@@ -309,6 +322,13 @@ bool Foam::multivariateMomentInversions::conditionalGQMOM::invert
     }
 
     momentInverters_[0].invert(momentsToInvert);
+
+    if (momentInverters_[0].boundaryBeyond())
+    {
+        beyondMomentSpace_ = true;
+        momentSpaceExcess_ =
+            max(momentSpaceExcess_, momentInverters_[0].boundaryExcess());
+    }
 
     const scalarList& weights = momentInverters_[0].weights();
 
@@ -720,15 +740,37 @@ bool Foam::multivariateMomentInversions::conditionalGQMOM::cycleAlphaWheeler
 
             const scalar varianceScale =
                 support == supportType::ZeroOne
-              ? mean*(1.0 - mean)
+              ? max(mean*(1.0 - mean), scalar(0))
               : sqr(mean);
 
-            const scalar scale = max(varianceScale, scalar(SMALL));
+            labelList zeroOrder(nNodes_.size(), 0);
+            labelList secondOrder(nNodes_.size(), 0);
+            secondOrder[dimi] = 2;
+
+            scalar globalSecondMoment = 0;
+            const scalar globalM0 = mag(moments_(zeroOrder));
+
+            if (globalM0 > smallM0_ && moments_.found(secondOrder))
+            {
+                globalSecondMoment = mag(moments_(secondOrder))/globalM0;
+            }
+
+            // Floor the scale against the unconditional second moment of this
+            // coordinate so Vandermonde cancellation noise at a boundary mean
+            // (e.g. mean = 0 or 1 on [0, 1]) is compared at the scale of the
+            // system right-hand side rather than collapsing to SMALL.
+            const scalar scale = max
+            (
+                max(varianceScale, globalSecondMoment),
+                scalar(SMALL)
+            );
+
             if (variance < -varianceTolerance_*scale)
             {
                 // Preserve the realizable subset, but distinguish a genuine
-                // violation from a vanishing spread in the field diagnostics.
-                varianceExcess_ = max(varianceExcess_, -variance/scale);
+                // violation from round-off in the field diagnostics.
+                beyondMomentSpace_ = true;
+                momentSpaceExcess_ = max(momentSpaceExcess_, -variance/scale);
             }
 
             singleNode = variance <= varianceTolerance_*scale;
@@ -748,6 +790,17 @@ bool Foam::multivariateMomentInversions::conditionalGQMOM::cycleAlphaWheeler
         {
             // The univariate inversion uses the realizable subset of moments
             momentInverters_[dimi].invert(momentsToInvert);
+
+            if (momentInverters_[dimi].boundaryBeyond())
+            {
+                beyondMomentSpace_ = true;
+                momentSpaceExcess_ =
+                    max
+                    (
+                        momentSpaceExcess_,
+                        momentInverters_[dimi].boundaryExcess()
+                    );
+            }
 
             nConditionalNodes =
                 min(momentInverters_[dimi].nNodes(), nNodes_[dimi]);

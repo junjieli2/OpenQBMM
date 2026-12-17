@@ -753,6 +753,11 @@ crysImpurityPopulationBalanceX::acceptMomentUpdate(const label celli)
     }
 
     const scalar hostFactor = rhop_.value()*shapeFactor_.value();
+    const scalar impurityFactor = hostFactor*impurityModel_->rMax();
+    const scalar hostInventory = hostFactor*max(m30StepStart_[celli], scalar(0));
+    const scalar impurityInventory =
+        impurityFactor*max(m31StepStart_[celli], scalar(0));
+
     const scalar hostGenerated =
         hostFactor
        *max
@@ -762,7 +767,7 @@ crysImpurityPopulationBalanceX::acceptMomentUpdate(const label celli)
             scalar(0)
         );
     const scalar impurityGenerated =
-        hostFactor*impurityModel_->rMax()
+        impurityFactor
        *max
         (
             quadrature_.moments()(labelList({3, 1}))[celli]
@@ -770,11 +775,18 @@ crysImpurityPopulationBalanceX::acceptMomentUpdate(const label celli)
             scalar(0)
         );
 
-    const bool accepted =
-        hostGenerated <= soluteStepBudget_[celli]
-     && impurityGenerated <= impurityStepBudget_[celli];
+    const scalar hostTol =
+        100.0*SMALL
+       *max(max(soluteStepBudget_[celli], hostInventory), scalar(VSMALL));
+    const scalar impurityTol =
+        100.0*SMALL
+       *max(max(impurityStepBudget_[celli], impurityInventory), scalar(VSMALL));
 
-    if (!accepted)
+    const bool accepted =
+        hostGenerated <= soluteStepBudget_[celli] + hostTol
+     && impurityGenerated <= impurityStepBudget_[celli] + impurityTol;
+
+    if (!accepted && debug)
     {
         Pout<< "Moment source rejected in cell " << celli
             << ": host=" << hostGenerated

@@ -36,7 +36,7 @@ the `develop/crystallization` branch are supported by:
 > *AIChE Journal*, 2026, e70777
 > [https://aiche.onlinelibrary.wiley.com/doi/abs/10.1002/aic.70777](https://aiche.onlinelibrary.wiley.com/doi/abs/10.1002/aic.70777)
 
-See `applications/solvers/crystallization/README.md` for details on the
+See `applications/solvers/multiphase/crystallization/README.md` for details on the
 crystallization models, solver options, and tutorials.
 
 

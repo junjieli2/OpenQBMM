@@ -6,7 +6,7 @@ ifeq (,$(strip $(FOAM_MODULE_LIBBIN)))
 endif
 
 QBMM_SRC := ../../src
-CRYS_SRC := ../../applications/solvers/crystallization/crystallizationModels
+CRYS_SRC := ../../applications/solvers/multiphase/crystallization/crystallizationModels
 
 EXE_INC = \
     -I$(LIB_SRC)/finiteVolume/lnInclude \

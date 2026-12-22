@@ -106,7 +106,8 @@ class twoPopulationBalanceSystem
 
     void validateConfiguration() const;
     void updateTotalM2();
-    void updateCrossGrowthRate();
+    //- Update one source cell, or the whole field including coupled patches
+    void updateCrossGrowthRate(const label localCell = -1);
     void preUpdate();
     void updateStatistics();
 
@@ -143,7 +144,7 @@ class twoPopulationBalanceSystem
         const scalarList& agglomerateValues
     );
 
-    bool updateCellQuadratures(const label celli, const bool fatal);
+    bool updateCellQuadratures(const label celli);
     void solveCoupledSources();
     label momentIndex
     (

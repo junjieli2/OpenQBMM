@@ -768,36 +768,33 @@ twoPopulationBalanceSystem::updateTotalM2()
 
 
 void Foam::PDFTransportModels::populationBalanceModels::
-twoPopulationBalanceSystem::updateCrossGrowthRate()
+twoPopulationBalanceSystem::updateCrossGrowthRate(const label localCell)
 {
     const fvMesh& mesh = phi_.mesh();
-    const volScalarField* singleGrowthField = nullptr;
-    const volScalarField* agglomerateGrowthField = nullptr;
+    const auto* single =
+        mesh.cfindObject<volScalarField>("growthRate.singleCrystal");
+    const auto* agglomerate =
+        mesh.cfindObject<volScalarField>("growthRate.agglomerate");
 
-    if (mesh.foundObject<volScalarField>("growthRate.singleCrystal"))
+    const auto update = [&](const label celli)
     {
-        singleGrowthField =
-            &mesh.lookupObject<volScalarField>("growthRate.singleCrystal");
-    }
+        const scalar Gs = single ? (*single)[celli] : scalar(0);
+        const scalar Ga = agglomerate ? (*agglomerate)[celli] : scalar(0);
+        crossGrowthRate_[celli] = 0.5*(Gs + Ga);
+    };
 
-    if (mesh.foundObject<volScalarField>("growthRate.agglomerate"))
+    // Adaptive stages need not occur equally often on neighbouring ranks.
+    // Only the full-field calls in preUpdate and updateStatistics communicate.
+    if (localCell >= 0)
     {
-        agglomerateGrowthField =
-            &mesh.lookupObject<volScalarField>("growthRate.agglomerate");
+        update(localCell);
+        return;
     }
 
     forAll(crossGrowthRate_, celli)
     {
-        const scalar Gs =
-            singleGrowthField ? (*singleGrowthField)[celli] : scalar(0);
-        const scalar Ga =
-            agglomerateGrowthField
-          ? (*agglomerateGrowthField)[celli]
-          : scalar(0);
-
-        crossGrowthRate_[celli] = 0.5*(Gs + Ga);
+        update(celli);
     }
-
     crossGrowthRate_.correctBoundaryConditions();
 }
 
@@ -980,7 +977,7 @@ twoPopulationBalanceSystem::calculateSources
             crystallizationScale*agglomerateCrystallization[momenti];
     }
 
-    updateCrossGrowthRate();
+    updateCrossGrowthRate(celli);
 
     const mappedPtrList<volScalarNode>& singleNodes =
         singleCrystalQuadrature_.nodes();
@@ -1385,15 +1382,11 @@ twoPopulationBalanceSystem::setCellMoments
 
 
 bool Foam::PDFTransportModels::populationBalanceModels::
-twoPopulationBalanceSystem::updateCellQuadratures
-(
-    const label celli,
-    const bool fatal
-)
+twoPopulationBalanceSystem::updateCellQuadratures(const label celli)
 {
     // The generic non-fatal inversion rejects m0=0. An exactly empty
     // population is valid here and must not block the other population.
-    const auto invert = [celli, fatal](scalarQuadratureApproximation& q)
+    const auto invert = [celli](scalarQuadratureApproximation& q)
     {
         bool empty = true;
         forAll(q.moments(), momenti)
@@ -1411,20 +1404,12 @@ twoPopulationBalanceSystem::updateCellQuadratures
             }
             return true;
         }
-        return q.updateLocalQuadrature(celli, fatal);
+        // On failure the caller restores both populations or stops.
+        // A successful inversion already rebuilds the local moments.
+        return q.updateLocalQuadrature(celli);
     };
-    const bool singleRealizable = invert(singleCrystalQuadrature_);
-    const bool agglomerateRealizable = invert(agglomerateQuadrature_);
-    const bool bothRealizable =
-        singleRealizable && agglomerateRealizable;
 
-    if (bothRealizable)
-    {
-        singleCrystalQuadrature_.updateLocalMoments(celli);
-        agglomerateQuadrature_.updateLocalMoments(celli);
-    }
-
-    return bothRealizable;
+    return invert(singleCrystalQuadrature_) && invert(agglomerateQuadrature_);
 }
 
 
@@ -1463,8 +1448,21 @@ twoPopulationBalanceSystem::solveCoupledSources()
 
     forAll(singleMoments[0], celli)
     {
-        singleCrystalQuadrature_.updateLocalQuadrature(celli);
-        agglomerateQuadrature_.updateLocalQuadrature(celli);
+        // Only trial RK stages may fail and retry with a smaller step.
+        const auto requireQuadratures = [&](const char* stage)
+        {
+            if (!updateCellQuadratures(celli))
+            {
+                FatalErrorInFunction
+                    << "Non-realizable two-population moments " << stage
+                    << " in cell " << celli << " at time "
+                    << phi_.mesh().time().timeName() << nl
+                    << "Check the initial moments, reduce deltaT or enable "
+                    << "adaptive integration with solveOde true."
+                    << exit(FatalError);
+            }
+        };
+        requireQuadratures("before source integration");
 
         scalarList oldSingle(nSingle, 0.0);
         scalarList oldAgglomerate(nAgglomerate, 0.0);
@@ -1505,7 +1503,7 @@ twoPopulationBalanceSystem::solveCoupledSources()
             }
 
             setCellMoments(celli, newSingle, newAgglomerate);
-            updateCellQuadratures(celli, true);
+            requireQuadratures("after the explicit Euler step");
             continue;
         }
 
@@ -1566,7 +1564,7 @@ twoPopulationBalanceSystem::solveCoupledSources()
                 );
 
                 bool realizable =
-                    updateCellQuadratures(celli, false);
+                    updateCellQuadratures(celli);
 
                 if (realizable)
                 {
@@ -1608,7 +1606,7 @@ twoPopulationBalanceSystem::solveCoupledSources()
                         trialSingle,
                         trialAgglomerate
                     );
-                    realizable = updateCellQuadratures(celli, false);
+                    realizable = updateCellQuadratures(celli);
                 }
 
                 if (realizable)
@@ -1651,7 +1649,7 @@ twoPopulationBalanceSystem::solveCoupledSources()
                         trialSingle,
                         trialAgglomerate
                     );
-                    realizable = updateCellQuadratures(celli, false);
+                    realizable = updateCellQuadratures(celli);
                 }
 
                 if (!realizable)
@@ -1668,7 +1666,7 @@ twoPopulationBalanceSystem::solveCoupledSources()
                         oldSingle,
                         oldAgglomerate
                     );
-                    updateCellQuadratures(celli, true);
+                    requireQuadratures("after restoring an RK step");
                     localDt *= 0.5;
 
                     if (localDt < minLocalDt_)
@@ -1764,7 +1762,7 @@ twoPopulationBalanceSystem::solveCoupledSources()
                         oldSingle,
                         oldAgglomerate
                     );
-                    updateCellQuadratures(celli, true);
+                    requireQuadratures("after restoring an RK step");
                     localDt *= min
                     (
                         scalar(1),

@@ -10,6 +10,7 @@ application=$(getApplication)
 runStep blockMesh
 runStep $application
 
-python3 validate.py
+# Pass --check-parallel to exercise unequal MPI partitions as well.
+python3 validate.py --check-euler "$@"
 
 # ----------------------------------------------------------------- end-of-file

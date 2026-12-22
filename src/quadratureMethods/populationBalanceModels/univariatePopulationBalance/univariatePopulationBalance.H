@@ -40,6 +40,29 @@ Description
     particle (quadratureNode); nuclei, formed at the rate J with the size
     x_0 of the nucleation model, add J c x_0^(k + q).
 
+    With a dictionary soluteExchange, the particles are crystals and take
+    from the solute, or return to it, the mass that growth, nucleation and
+    dissolution give them (soluteExchange). The size is then a length, the
+    weights are number densities and the third moment is in the set.
+
+    Particles that shrink are removed with the node that describes them, once
+    its diameter falls below minD, and their mass goes to the solute where
+    there is one. No local step of the integration is longer than a quarter
+    of the time d/|G| in which a node of diameter d would vanish at its rate
+    G, so that no node passes from above minD to zero in one step. Without
+    minD, 0 by default, the moments of particles that vanish are wrong from
+    then on, whether the integration stops the run or not.
+
+    The number of particles removed is accurate to the tolerance of the
+    integration, and less so the more nodes there are.
+
+    The entry minD needs growth, with minAbscissa 0, a length as the first
+    coordinate and number densities as weights, the nodes the moments of the
+    size determine, one for two moments, and the sources integrated with
+    solveOde on. In the moments of a volume or of a mass, and in those of
+    volume fractions, the share of the particles about to vanish is below the
+    error of the integration, and their size is not known.
+
 SourceFiles
     univariatePopulationBalance.C
 
@@ -55,6 +78,7 @@ SourceFiles
 #include "growthModel.H"
 #include "diffusionModel.H"
 #include "nucleationModel.H"
+#include "soluteExchange.H"
 #include "realizableOdeSolver.H"
 
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
@@ -74,11 +98,13 @@ class univariatePopulationBalance
 :
     public univariatePDFTransportModel,
     public populationBalanceModel,
-    private realizableOdeSolver<volScalarMoment, volScalarNode>
+    protected realizableOdeSolver<volScalarMoment, volScalarNode>
 {
+protected:
+
     typedef realizableOdeSolver<volScalarMoment, volScalarNode> odeType;
 
-    // Private data
+    // Protected data
 
         //- Switch indicating the status of the aggregation model
         Switch aggregation_;
@@ -122,13 +148,28 @@ class univariatePopulationBalance
             Foam::populationBalanceSubModels::nucleationModel
         > nucleationModel_;
 
-    // Private member functions
+        //- Exchange with the solute, where the dictionary gives one
+        autoPtr
+        <
+            Foam::populationBalanceSubModels::soluteExchange
+        > soluteExchange_;
+
+        //- Orders of the third moment of the size alone
+        const labelList thirdOrder_;
+
+        //- Diameter below which a node that dissolves is removed [m]
+        const scalar minD_;
+
+    // Protected Member Functions
 
         //- Calculate implicit source terms
         virtual tmp<fvScalarMatrix> implicitMomentSource
         (
             const volScalarMoment& moment
         );
+
+        //- Start the exchange with the solute from the moments transported
+        virtual void startMomentSources();
 
         //- Calculate explicit source terms with realizable ODE solver
         virtual void explicitMomentSource();
@@ -139,7 +180,7 @@ class univariatePopulationBalance
         //- Is the realizable ode solver used to solve sources
         virtual bool solveMomentOde() const;
 
-        //- Update explicit collison source terms
+        //- Set the solute of a cell to that of its moments
         virtual void updateCellMomentSource(const label celli);
 
         //- Calculate source term for moment equation in the specified cell
@@ -149,6 +190,38 @@ class univariatePopulationBalance
             const label celli,
             const scalarQuadratureApproximation& nodes,
             const label environment
+        );
+
+
+        //- Stop the run if minD is used with a quadrature or an integration
+        //  that do not allow it
+        void checkMinD(const dictionary& dict) const;
+
+        //- A quarter of the time in which the first node to vanish would, at
+        //  its present rate, with minD; no limit without
+        virtual scalar maxLocalDt(const label celli) const;
+
+        //- Remove the nodes that shrink below the smallest diameter
+        virtual bool removeNodes(const label celli);
+
+        //- Update the fields the kernels read, at the start of a step
+        void preUpdateKernels();
+
+        //- Rate of growth of a particle of diameter d in a cell; zero without
+        //  growth
+        virtual scalar growthRate(const scalar d, const label celli) const;
+
+        //- The moment of the given orders, a fatal error where the set does not
+        //  hold it
+        const volScalarMoment& moment(const labelList& order) const;
+
+        //- Construct with the size and the coordinates that follow it
+        univariatePopulationBalance
+        (
+            const word& name,
+            const dictionary& dict,
+            const surfaceScalarField& phi,
+            const List<supportType>& supports
         );
 
 

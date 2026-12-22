@@ -110,9 +110,10 @@ runTest ./momentInversions/multivariate/TensorProductMomentInversion \
 runTest ./momentInversions/multivariate/conditionalMomentInversion \
     Test-ConditionalMomentInversion
 
-# Conditional GQMOM inversion with primary RPlus scaling, added GQMOM nodes
-# in the secondary ZeroOne direction, single-node zero-variance fallback,
-# and support clipping
+# The same inversion on the sets a transported distribution meets, with Gauss
+# and GQMOM: pure streams, one size, nodes of no weight, means outside their
+# support, and the cases it refuses
+runTest . Test-ConditionalMomentInversionCases
 runTest . Test-ConditionalGQMOMMomentInversion
 
 # Self-contained: it builds its own moment sets rather than reading a
@@ -145,10 +146,14 @@ runTest ./momentAdvection/univariate/cases/zetaZeroOne \
 runTest ./momentAdvection/univariate/cases/zetaSSPRK2 \
     Test-UnivariateAdvection
 
-# Multivariate scalar field inversion and first-order kinetic scalar advection
-# on a periodic 1D mesh with conditionalGQMOM on (RPlus ZeroOne)
+# The moments of a size and a composition, inverted with the conditional
+# quadrature: on a periodic line, then through an inlet and an outlet, where
+# two processors give the moments of one to the bit
 runTest ./momentAdvection/multivariateScalar/case \
     Test-MultivariateScalarAdvection
+
+runTest ./momentAdvection/multivariateScalarInflow \
+    ./Allrun
 
 # The kinetic velocity schemes and every boundary condition of theirs, on
 # beams whose transport is known exactly: crossing beams shift by a cell
@@ -684,10 +689,72 @@ runTest ./vdfPhaseModel/caseLength \
 runTest ./vdfPhaseModel/caseVolumeFractionMass \
     Test-VdfPhaseModel
 
-# Crystallization saturation, impurity adsorption/incorporation, growth,
-# nucleation, breakup, and model-interface checks
-runTest ./crystallizationModels/case \
-    Test-CrystallizationModels
+# The crystallization laws, and crystals that grow, dissolve and form in four
+# cells against the closed equations of their moments and their solute
+runTest ./soluteExchange/case \
+    Test-SoluteExchange
+
+# The same with the explicit Euler scheme
+runTest ./soluteExchange/explicitCase \
+    Test-SoluteExchange
+
+# The same with crystals that aggregate and break: the mass is conserved
+runTest ./soluteExchange/aggregatingCase \
+    Test-SoluteExchange
+
+# The mass of the crystals needs the third moment of their length
+runFailingTest ./soluteExchange/refusedCase \
+    Test-SoluteExchange "third moment of the size in the set" 60
+
+# The solver of crystallization, serial and on four processors
+runTest ./crystallizationFoam \
+    ./Allrun
+
+# The laws of incorporation of impurities, and crystals that take them as they
+# grow and return them as they dissolve, against the closed equations of their
+# moments: the mean content at every size, and its distribution
+runTest ./crystalImpurity/conditionalMeans \
+    Test-CrystalImpurity
+
+runTest ./crystalImpurity/conditional \
+    Test-CrystalImpurity
+
+runTest ./crystalImpurity/conditionalTwo \
+    Test-CrystalImpurity
+
+runTest ./crystalImpurity/conditionalNucleation \
+    Test-CrystalImpurity
+
+# The same crystals aggregating and breaking in a saturated solution
+runTest ./crystalImpurity/aggregatingCase \
+    Test-CrystalImpurity
+
+# Aggregation with an efficiency that depends on the growth rate, which the
+# impurity reduces
+runTest ./crystalImpurity/efficiencyCase \
+    Test-CrystalImpurity
+
+# The crystals carried by a flow, into a cell that has none
+runTest ./crystalImpurity/flowCase \
+    Test-CrystalImpurity
+
+# Single crystals and the agglomerates they form: growth and nucleation, the
+# collisions, the two together, and crystals that vanish, against the closed
+# equations of their moments
+runTest ./crystalAgglomerate/growing \
+    Test-CrystalAgglomerate
+
+runTest ./crystalAgglomerate/colliding \
+    Test-CrystalAgglomerate
+
+runTest ./crystalAgglomerate/oneSize \
+    Test-CrystalAgglomerate
+
+runTest ./crystalAgglomerate/growingColliding \
+    Test-CrystalAgglomerate
+
+runTest ./crystalAgglomerate/vanishing \
+    Test-CrystalAgglomerate
 
 if [ "$nFail" -gt 0 ]
 then

@@ -147,13 +147,30 @@ public:
 
     // Member Functions
 
-        //- Rate of change of the diameter of a particle of diameter d,
-        //  dd/dt [m/s]
+        //- Rate of change of the diameter of a particle of diameter d in
+        //  a cell, dd/dt [m/s]
         virtual scalar Kg
         (
             const scalar& d,
+            const label celli,
             const label environment = 0
         ) const = 0;
+
+        //- Smallest diameter that grows or shrinks [m]
+        scalar minAbscissa() const
+        {
+            return minAbscissa_;
+        }
+
+        //- Rate of growth of the diameter within the bounds of the model, on
+        //  the diameter, and zero outside
+        inline scalar rate(const scalar d, const label celli) const
+        {
+            return
+                d >= minAbscissa_ && d < maxAbscissa_
+              ? Kg(d, celli)
+              : scalar(0);
+        }
 
         //- Growth source of a moment of a scalar quadrature
         virtual scalar phaseSpaceConvection

@@ -26,7 +26,7 @@ multiphase flows. For additional details, please visit our website at
 
 ## Crystallization extension
 
-The crystallization models (`libcrystallizationModels`), unified solver
+The crystallization models (in `libpopulationBalance`), unified solver
 (`crystallizationFoam`), and tutorials (`tutorials/crystallizationFoam/`) on
 the `develop/crystallization` branch are supported by:
 
@@ -36,8 +36,8 @@ the `develop/crystallization` branch are supported by:
 > *AIChE Journal*, 2026, e70777
 > [https://aiche.onlinelibrary.wiley.com/doi/abs/10.1002/aic.70777](https://aiche.onlinelibrary.wiley.com/doi/abs/10.1002/aic.70777)
 
-See `applications/solvers/multiphase/crystallization/README.md` for details on the
-crystallization models, solver options, and tutorials.
+The models are in `src/quadratureMethods/populationBalanceModels/`, with their
+options described in the headers.
 
 
 ## Copyright

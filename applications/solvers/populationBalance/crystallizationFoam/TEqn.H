@@ -1,0 +1,19 @@
+{
+    alphat = turbulence->nut()/Prt;
+    alphat.correctBoundaryConditions();
+
+    const volScalarField alphaEff("alphaEff", turbulence->nu()/Pr + alphat);
+
+    fvScalarMatrix TEqn
+    (
+        fvm::ddt(T)
+      + fvm::div(phi, T)
+      - fvm::laplacian(alphaEff, T)
+     ==
+        fvOptions(T)
+    );
+
+    fvOptions.constrain(TEqn);
+    TEqn.solve();
+    fvOptions.correct(T);
+}

@@ -100,7 +100,7 @@ figures
 
                 compare
                 {
-                    experiment  0.2;
+                    experiment  0.17;
                 }
             }
 
@@ -141,7 +141,7 @@ figures
 
                 compare
                 {
-                    experiment  0.32;
+                    experiment  0.3;
                 }
             }
 

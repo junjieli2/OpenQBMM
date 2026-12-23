@@ -42,10 +42,10 @@ univariateCoeffs
     growthModel
     {
         growthModel     coolCrysSizeEffectGrowth;
-        Cg              1.5377e-05;
-        powCoeff        1.8758;
-        Lc              0.0028226;
-        qSize           3.6364;
+        Cg              3.0237e-05;
+        powCoeff        2.1813;
+        Lc              0.0047475;
+        qSize           2.5972;
         minAbscissa     1e-09;
         maxAbscissa     1;
     }
@@ -54,9 +54,9 @@ univariateCoeffs
     nucleationModel
     {
         nucleationModel areaNucleation;
-        kb              1207300000;
-        powCoeff        4.5248;
-        alpha           0.15085;
+        kb              6610400000;
+        powCoeff        5.4393;
+        alpha           0.139;
         nucleationSize  1e-06;
     }
 
@@ -71,8 +71,8 @@ univariateCoeffs
 
         // Collisions that hold where growth cements the crystals
         efficiency          Ilievski;
-        psi0                0.00036593;
-        CIlievski           5.2855e-19;
+        psi0                0.00026754;
+        CIlievski           2.5792e-19;
         Utip                0.785398163397;
         rho                 1085;
     }

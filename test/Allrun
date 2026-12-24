@@ -739,8 +739,8 @@ runTest ./crystalImpurity/flowCase \
     Test-CrystalImpurity
 
 # Single crystals and the agglomerates they form: growth and nucleation, the
-# collisions, the two together, and crystals that vanish, against the closed
-# equations of their moments
+# collisions, the two together, crystals that vanish, and nuclei of both with
+# agglomerates that break, against the closed equations of their moments
 runTest ./crystalAgglomerate/growing \
     Test-CrystalAgglomerate
 
@@ -754,6 +754,9 @@ runTest ./crystalAgglomerate/growingColliding \
     Test-CrystalAgglomerate
 
 runTest ./crystalAgglomerate/vanishing \
+    Test-CrystalAgglomerate
+
+runTest ./crystalAgglomerate/nucleatingBreaking \
     Test-CrystalAgglomerate
 
 if [ "$nFail" -gt 0 ]

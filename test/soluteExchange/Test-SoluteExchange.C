@@ -191,6 +191,7 @@ label checkKernels(const fvMesh& mesh, volScalarField& sigma)
         "psi0 0.009; CIlievski 6.25e-19; Utip 0.8;"
         "m0Name m0Test; m1Name m1Test; m2Name m2Test;"
         "psiBoostMax 0.1; alphaAreaAgg 0.002; areaPowerAgg 2; m2Offset 50;"
+        "shearExponent 2.25; cutoffSize 1e-4; cutoffExponent 3;"
     );
 
     const scalar d1 = 3e-5;
@@ -278,11 +279,13 @@ label checkKernels(const fvMesh& mesh, volScalarField& sigma)
 
             const volScalarField epsilonOld("epsilonOld", epsilon);
 
-            const wordList names
+            const List<string> names
             ({
                 "Hounslow",
                 "Ilievski",
-                "IlievskiAreaTriggered"
+                "IlievskiAreaTriggered",
+                "IlievskiSizeDependent",
+                "IlievskiSizeDependent; cutoffLength mean"
             });
 
             forAll(names, lawi)
@@ -342,6 +345,21 @@ label checkKernels(const fvMesh& mesh, volScalarField& sigma)
                         )
                       : scalar(0);
 
+                    // At the harmonic mean of the two sizes
+                    const scalar Lh = 2*d1*d2/(d1 + d2);
+                    const scalar Gh = growth(s, Lh);
+
+                    const scalar sizeDependent =
+                        Gh > 0
+                      ? 0.009
+                       /(
+                            1
+                          + 6.25e-19*Foam::pow(mu, 1.5)
+                           *Foam::pow(sqr(rate)/0.8, 2.25)
+                           /pow3(Gh/Lh)
+                        )
+                      : scalar(0);
+
                     const scalarList Pc
                     ({
                         G > 0
@@ -358,7 +376,9 @@ label checkKernels(const fvMesh& mesh, volScalarField& sigma)
                         Ilievski,
                         G10 > 0
                       ? Ilievski + 0.1*(1 - Foam::exp(-sqr(0.002*350)))
-                      : scalar(0)
+                      : scalar(0),
+                        sizeDependent/(1 + pow3(d2/1e-4)),
+                        sizeDependent/(1 + pow3(Lh/1e-4))
                     });
 
                     const scalar expected = 0.15*rate*pow3(d1 + d2)*Pc[lawi];
@@ -389,7 +409,11 @@ label checkKernels(const fvMesh& mesh, volScalarField& sigma)
 
     // A growth rate that vanishes: no crystal aggregates, and nothing
     // overflows
-    for (const word& name : wordList({"Hounslow", "Ilievski"}))
+    for
+    (
+        const word& name
+      : wordList({"Hounslow", "Ilievski", "IlievskiSizeDependent"})
+    )
     {
         autoPtr<populationBalanceSubModels::aggregationKernel> law
         (
@@ -587,7 +611,21 @@ label checkLaws(const fvMesh& mesh)
             "areaNucleation",
             "solidContentNucleation",
             "CNTNucleation",
-            "borsosPrimaryNucleation"
+            "borsosPrimaryNucleation",
+            "transientNucleation",
+            "secondaryNucleation"
+        });
+
+        // Coefficients with other units than those of the laws above
+        const List<string> nucleationOwnEntries
+        ({
+            "",
+            "",
+            "",
+            "",
+            "",
+            "B 1e5; inductionTime 30;",
+            "kb 1e8;"
         });
 
         const scalar J = s > 0 ? 1e8*sqr(s) : 0;
@@ -601,7 +639,17 @@ label checkLaws(const fvMesh& mesh)
             s > 0
           ? 1e12*Foam::exp(-2e4/(R*310))
            *Foam::exp(-0.03/sqr(Foam::log(1 + s)))
-          : 0
+          : 0,
+            s > 0
+          ? 1e9
+           *Foam::exp
+            (
+              - 1e5/(pow3(310.0)*sqr(Foam::log(1 + s)))
+              - 0.4
+              - 30/mesh.time().deltaTValue()
+            )
+          : 0,
+            J*400
         });
 
         forAll(nucleationNames, lawi)
@@ -611,15 +659,22 @@ label checkLaws(const fvMesh& mesh)
                 dictOf
                 (
                     "nucleationModel " + nucleationNames[lawi] + ";"
-                  + nucleationEntries
+                  + nucleationEntries + nucleationOwnEntries[lawi]
                 )
             );
+
+            autoPtr<populationBalanceSubModels::nucleationModel> law
+            (
+                populationBalanceSubModels::nucleationModel::New(dict, mesh)
+            );
+
+            // The first step of a supersaturated cell
+            law->preUpdate();
 
             nFailed += check
             (
                 nucleationNames[lawi] + " at sigma = " + Foam::name(s),
-                populationBalanceSubModels::nucleationModel::New(dict, mesh)
-                    ->nucleationSource(3, celli),
+                law->nucleationSource(3, celli),
                 nucleationRates[lawi]*1e-18,
                 max(nucleationRates[lawi]*1e-18, scalar(1e-40)),
                 1e-9

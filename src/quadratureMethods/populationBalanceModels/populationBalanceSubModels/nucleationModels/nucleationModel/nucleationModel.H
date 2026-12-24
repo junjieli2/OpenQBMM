@@ -120,6 +120,12 @@ public:
 
     // Member Functions
 
+        //- Update what the model keeps of the past of the cells, before the
+        //  sources of a solution of the time step are computed; nothing by
+        //  default
+        virtual void preUpdate()
+        {}
+
         //- Rate of nucleation times the size of a nucleus to the given
         //  order, J x_0^k
         virtual scalar nucleationSource

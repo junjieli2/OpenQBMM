@@ -168,7 +168,8 @@ protected:
             const volScalarMoment& moment
         );
 
-        //- Start the exchange with the solute from the moments transported
+        //- Start the exchange with the solute from the moments transported,
+        //  and the nucleation
         virtual void startMomentSources();
 
         //- Calculate explicit source terms with realizable ODE solver

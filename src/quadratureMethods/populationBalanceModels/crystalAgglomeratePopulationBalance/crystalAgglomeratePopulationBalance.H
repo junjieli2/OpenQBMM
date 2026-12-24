@@ -34,12 +34,14 @@ Description
 
     Each population is a distribution of the length L of its particles, with
     its own laws of growth, and has the transport and the integration of the
-    univariate population balance (univariatePopulationBalance). The single
-    crystals nucleate. Two of them that collide and stick make an agglomerate,
-    and an agglomerate that a single crystal or another agglomerate sticks to
-    stays one. With \f$s_k\f$ and \f$a_k\f$ the moments of order k of the
-    length of the single crystals and of the agglomerates, the sources of the
-    pairs of nodes i, j, of number densities \f$n_i\f$ and \f$n_j\f$, are
+    univariate population balance (univariatePopulationBalance). The nuclei
+    are single crystals, or agglomerates in part. Two single crystals that
+    collide and stick make an agglomerate, and an agglomerate that a single
+    crystal or another agglomerate sticks to stays one. The agglomerates can
+    break into smaller ones. With \f$s_k\f$ and \f$a_k\f$ the moments of
+    order k of the length of the single crystals and of the agglomerates, the
+    sources of the pairs of nodes i, j, of number densities \f$n_i\f$ and
+    \f$n_j\f$, are
 
     \f[
         \frac{d s_k}{d t} =
@@ -74,6 +76,27 @@ Description
         C = M - \rho_c \left( k_s s_3 + k_a a_3 \right).
     \f]
 
+    A nucleationModel of the single crystals makes single crystals. The
+    dictionary nucleation, beside those of the populations, holds any number
+    of others under names of choice, each with the fraction f of its nuclei
+    that are agglomerates from the start. With J the rate of the model and
+    \f$x_0\f$ the size of its nuclei as single crystals, the sources are
+
+    \f[
+        \frac{d s_k}{d t} = (1 - f) J x_0^k,
+        \qquad
+        \frac{d a_k}{d t} =
+            f J \left[ \left( \frac{k_s}{k_a} \right)^{1/3} x_0 \right]^k,
+    \f]
+
+    the nuclei of both kinds having the same volume of solid.
+
+    The breakup of the agglomerates is that of the univariate population
+    balance: the fragments are agglomerates of the sizes the daughter
+    distribution gives. That of an agglomerate into the single crystals it is
+    made of, whose sizes it does not remember, is not described, and neither
+    is that of the single crystals.
+
     The sources of the two populations are integrated together, so that both
     see the solute and the particles of the same instant.
 
@@ -96,8 +119,7 @@ Description
     and their moments are kept and add up until there are enough. A restart
     drops them.
 
-    Breakup and impurities are not described. The fragments of an agglomerate
-    would be single crystals of sizes the agglomerate does not remember.
+    Impurities are not described.
 
     The two populations and their collisions are those of the reference, which
     describes the single crystals by a length and a width, and the
@@ -138,6 +160,25 @@ Usage
             shapeFactor     0.4;
             growth          on;
             growthModel     { ... }
+            breakup         on;
+            breakupKernel   { ... }
+        }
+
+        nucleation
+        {
+            primary
+            {
+                nucleationModel         transientNucleation;
+                ...
+                agglomerateFraction     0.4;
+            }
+
+            secondary
+            {
+                nucleationModel         secondaryNucleation;
+                ...
+                agglomerateFraction     0.1;
+            }
         }
 
         aggregation
@@ -162,6 +203,8 @@ Usage
         agglomerate    | Laws of the agglomerates          | yes      |
         shapeFactor    | Volume of the solid of a particle of unit length, \
                          in each of the two                | no       | pi/6
+        nucleation     | Nucleation models that make both, each with its \
+                         agglomerateFraction               | no       |
         aggregation    | Kernels of the three pairs; one that is not given \
                          does not aggregate                | no       |
         odeCoeffs      | Integration of the sources        | yes      |
@@ -222,6 +265,7 @@ class crystalAgglomeratePopulationBalance
             using univariatePopulationBalance::moment;
             using univariatePopulationBalance::preUpdateKernels;
             using univariatePopulationBalance::removeNodes;
+            using univariatePopulationBalance::startMomentSources;
 
             //- The quadrature of the population
             scalarQuadratureApproximation& quadrature()
@@ -294,6 +338,15 @@ class crystalAgglomeratePopulationBalance
             Foam::populationBalanceSubModels::aggregationKernel
         > singleAgglomerateKernel_;
 
+        //- Nucleation models whose nuclei are of both populations
+        PtrList
+        <
+            Foam::populationBalanceSubModels::nucleationModel
+        > nucleationModels_;
+
+        //- Fraction of the nuclei of each that are agglomerates
+        scalarList agglomerateFractions_;
+
         //- Pairs of nodes that make or enlarge an agglomerate, in the cell
         //  and at the stage the sources are evaluated at
         struct nodePair
@@ -338,6 +391,10 @@ class crystalAgglomeratePopulationBalance
         (
             const word& pair
         ) const;
+
+        //- Construct the nucleation models whose nuclei are of both
+        //  populations
+        void readNucleation();
 
         //- Stop the run if the moments of a population cannot be used
         void checkQuadrature(crystalPopulation& population) const;

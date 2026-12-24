@@ -463,6 +463,11 @@ void Foam::PDFTransportModels::populationBalanceModels::mixingPopulationBalance
         breakupKernel_->preUpdate();
     }
 
+    if (nucleation_)
+    {
+        nucleationModel_->preUpdate();
+    }
+
     calcEnvironmentMoments();
 
     odeType::solve(envOneQuadrature_, 1);

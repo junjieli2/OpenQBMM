@@ -64,17 +64,24 @@ crystalAgglomeratePopulationBalance::populationDict
     dictionary population(dict.subDict(name));
 
     // What a population cannot do, or takes from the dictionary of the two
-    for (const word& entryName : wordList({"aggregation", "breakup"}))
+    if (population.getOrDefault<Switch>("aggregation", false))
     {
-        if (population.found(entryName) && population.get<Switch>(entryName))
-        {
-            FatalIOErrorInFunction(population)
-                << "The entry " << entryName << " of the population " << name
-                << " is on: breakup is not described, and the aggregation is "
-                << "that of the dictionary aggregation beside those of the "
-                << "populations." << nl
-                << exit(FatalIOError);
-        }
+        FatalIOErrorInFunction(population)
+            << "The entry aggregation of the population " << name
+            << " is on: the aggregation is that of the dictionary "
+            << "aggregation beside those of the populations." << nl
+            << exit(FatalIOError);
+    }
+
+    if
+    (
+        name == "singleCrystal"
+     && population.getOrDefault<Switch>("breakup", false)
+    )
+    {
+        FatalIOErrorInFunction(population)
+            << "The breakup of the single crystals is not described." << nl
+            << exit(FatalIOError);
     }
 
     for
@@ -83,7 +90,6 @@ crystalAgglomeratePopulationBalance::populationDict
       : wordList
         ({
             "aggregationKernel",
-            "breakupKernel",
             "soluteExchange",
             "odeCoeffs"
         })
@@ -93,10 +99,9 @@ crystalAgglomeratePopulationBalance::populationDict
         {
             FatalIOErrorInFunction(population)
                 << "The entry " << entryName << " is not one of the "
-                << "population " << name << ": breakup is not described, and "
-                << "the kernels, the exchange with the solute and the "
-                << "integration are given beside the dictionaries of the "
-                << "populations." << nl
+                << "population " << name << ": the aggregation kernels, the "
+                << "exchange with the solute and the integration are given "
+                << "beside the dictionaries of the populations." << nl
                 << exit(FatalIOError);
         }
     }
@@ -108,8 +113,9 @@ crystalAgglomeratePopulationBalance::populationDict
     )
     {
         FatalIOErrorInFunction(population)
-            << "The agglomerates do not nucleate: they are made by the "
-            << "aggregation of single crystals." << nl
+            << "The nuclei that are agglomerates are those of the models of "
+            << "the dictionary nucleation beside those of the populations, "
+            << "with their agglomerateFraction." << nl
             << exit(FatalIOError);
     }
 
@@ -212,6 +218,43 @@ crystalAgglomeratePopulationBalance::kernel
         aggregation.subDict(pair),
         phi_.mesh()
     );
+}
+
+
+void
+Foam::PDFTransportModels::populationBalanceModels::
+crystalAgglomeratePopulationBalance::readNucleation()
+{
+    const dictionary& nucleation =
+        populationBalanceProperties_.subDict(type() + "Coeffs")
+       .subOrEmptyDict("nucleation");
+
+    const wordList names(nucleation.toc());
+
+    nucleationModels_.resize(names.size());
+    agglomerateFractions_.resize(names.size());
+
+    forAll(names, i)
+    {
+        const dictionary& dict = nucleation.subDict(names[i]);
+
+        nucleationModels_.set
+        (
+            i,
+            populationBalanceSubModels::nucleationModel::New
+            (
+                dict,
+                phi_.mesh()
+            )
+        );
+
+        agglomerateFractions_[i] =
+            dict.getCheck<scalar>
+            (
+                "agglomerateFraction",
+                scalarMinMax::zero_one()
+            );
+    }
 }
 
 
@@ -484,6 +527,18 @@ crystalAgglomeratePopulationBalance::cellMomentSource
             environment
         );
 
+    forAll(nucleationModels_, i)
+    {
+        // The nuclei of both kinds have the same volume of solid
+        source +=
+            (
+                single
+              ? 1 - agglomerateFractions_[i]
+              : agglomerateFractions_[i]*pow(volumeRatio_, -k/3.0)
+            )
+           *nucleationModels_[i].nucleationSource(k, celli, environment);
+    }
+
     for (const nodePair& pair : pairs_)
     {
         const bool two = pair.agglomerate == 0;
@@ -632,8 +687,12 @@ crystalAgglomeratePopulationBalance::crystalAgglomeratePopulationBalance
     agglomerate_("agglomerate", agglomerateDict_, phi),
     singleSingleKernel_(kernel("singleSingle")),
     singleAgglomerateKernel_(kernel("singleAgglomerate")),
+    nucleationModels_(),
+    agglomerateFractions_(),
     pairs_()
 {
+    readNucleation();
+
     for (const entry& e : dict.subOrEmptyDict("aggregation"))
     {
         if
@@ -738,6 +797,14 @@ crystalAgglomeratePopulationBalance::solve()
     if (soluteExchange_)
     {
         soluteExchange_->start(totalMoments_[3]);
+    }
+
+    // With the supersaturation the sources start from
+    single_.startMomentSources();
+
+    for (auto& model : nucleationModels_)
+    {
+        model.preUpdate();
     }
 
     invert(single_);

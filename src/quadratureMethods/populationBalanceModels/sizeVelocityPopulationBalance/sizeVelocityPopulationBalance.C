@@ -331,6 +331,11 @@ Foam::PDFTransportModels::populationBalanceModels::sizeVelocityPopulationBalance
         breakupKernel_->preUpdate();
     }
 
+    if (nucleation_)
+    {
+        nucleationModel_->preUpdate();
+    }
+
     velocityPopulationBalance::solve();
 }
 
@@ -349,6 +354,11 @@ Foam::PDFTransportModels::populationBalanceModels::sizeVelocityPopulationBalance
     if (breakup_)
     {
         breakupKernel_->preUpdate();
+    }
+
+    if (nucleation_)
+    {
+        nucleationModel_->preUpdate();
     }
 
     velocityPopulationBalance::integrateSources();

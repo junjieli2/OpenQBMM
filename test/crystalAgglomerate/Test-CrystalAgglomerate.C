@@ -64,6 +64,15 @@ Description
     - vanishing: crystals that dissolve below minD, and collide, in an
       undersaturated solution: none is left at the end, and the solute is
       all in the solution.
+    - nucleatingBreaking: growth and dissolution, with nuclei of both
+      populations and agglomerates that break, and no collisions; every
+      moment of the two populations and the solute. A fraction f of the nuclei
+      are agglomerates of the volume of the others, those of a transient
+      nucleation, delayed by the time the cell has been supersaturated for,
+      and those of a secondary nucleation by the second moment of all the
+      crystals. An agglomerate breaks at the constant rate K_b into two of
+      half its volume, which adds K_b (2^(1 - k/3) - 1) a_k to the source of
+      a_k.
 
     In every case the mass of the solute and the crystals has to stay the same
     to 1e-12. With a solute the exchange gives it by its formula, and the check
@@ -137,6 +146,19 @@ struct laws
     //- Mass of the crystals over the third moment, for the two populations
     FixedList<scalar, 2> crystalMass;
 
+    //- Nuclei of both populations: transient and secondary nucleation, with
+    //  the fraction of agglomerates and the size of the nuclei of each
+    scalar A;
+    scalar B;
+    scalar inductionTime;
+    scalar kbSecondary;
+    scalar powSecondary;
+    FixedList<scalar, 2> fraction;
+    FixedList<scalar, 2> size;
+
+    //- Rate of breakup of the agglomerates into two halves
+    scalar Kb;
+
     //- Whether the solute is described
     bool solute;
 
@@ -163,7 +185,9 @@ scalarField rates
     const laws& l,
     const scalarField& y,
     const scalar mass,
-    const scalar Csat
+    const scalar Csat,
+    const scalar T,
+    const scalar supersaturationTime
 )
 {
     scalarField f(12, Zero);
@@ -171,6 +195,7 @@ scalarField rates
     scalar Gs = 0;
     scalar Ga = 0;
     scalar J = 0;
+    FixedList<scalar, 2> Jboth(Zero);
 
     if (l.solute)
     {
@@ -181,7 +206,25 @@ scalarField rates
         Gs = growth(l, 0, sigma);
         Ga = growth(l, 1, sigma);
         J = sigma > 0 ? l.kb*sqr(sigma) : 0;
+
+        if (sigma > 0 && supersaturationTime > 0)
+        {
+            Jboth[0] =
+                l.A
+               *Foam::exp
+                (
+                  - l.B/(pow3(T)*sqr(Foam::log(1 + sigma)))
+                  - l.inductionTime/supersaturationTime
+                );
+
+            Jboth[1] =
+                l.kbSecondary*Foam::pow(sigma, l.powSecondary)*(y[2] + y[8]);
+        }
     }
+
+    // Length of an agglomerate over that of a crystal of the same volume
+    const scalar lengthRatio =
+        Foam::cbrt(l.crystalMass[0]/l.crystalMass[1]);
 
     const scalar loss = l.beta[0]*y[0] + l.beta[1]*y[6];
 
@@ -194,9 +237,18 @@ scalarField rates
             f[k] += k*Gs*y[k - 1];
             f[6 + k] = k*Ga*y[6 + k - 1];
         }
+
+        forAll(Jboth, i)
+        {
+            f[k] += (1 - l.fraction[i])*Jboth[i]*Foam::pow(l.size[i], k);
+            f[6 + k] +=
+                l.fraction[i]*Jboth[i]*Foam::pow(lengthRatio*l.size[i], k);
+        }
+
+        f[6 + k] += l.Kb*(Foam::pow(2.0, 1 - k/3.0) - 1)*y[6 + k];
     }
 
-    f[6] = 0.5*(l.beta[0]*sqr(y[0]) - l.beta[2]*sqr(y[6]));
+    f[6] += 0.5*(l.beta[0]*sqr(y[0]) - l.beta[2]*sqr(y[6]));
     f[9] += loss*y[3]*l.crystalMass[0]/l.crystalMass[1];
 
     if (l.oneSize)
@@ -222,6 +274,8 @@ void advance
     scalarField& y,
     const scalar mass,
     const scalar Csat,
+    const scalar T,
+    const scalar supersaturationTime,
     const scalar time
 )
 {
@@ -230,10 +284,15 @@ void advance
 
     for (label i = 0; i < nSteps; i++)
     {
-        const scalarField k1(rates(l, y, mass, Csat));
-        const scalarField k2(rates(l, y + 0.5*h*k1, mass, Csat));
-        const scalarField k3(rates(l, y + 0.5*h*k2, mass, Csat));
-        const scalarField k4(rates(l, y + h*k3, mass, Csat));
+        const auto f = [&](const scalarField& yStage)
+        {
+            return rates(l, yStage, mass, Csat, T, supersaturationTime);
+        };
+
+        const scalarField k1(f(y));
+        const scalarField k2(f(y + 0.5*h*k1));
+        const scalarField k3(f(y + 0.5*h*k2));
+        const scalarField k4(f(y + h*k3));
 
         y += h*(k1 + 2*k2 + 2*k3 + k4)/6;
     }
@@ -303,6 +362,41 @@ int main(int argc, char *argv[])
         }
 
         vanishing = vanishing || dict.found("minD");
+    }
+
+    // Nuclei of both populations, and breakup of the agglomerates
+    l.A = 0;
+    l.B = 0;
+    l.inductionTime = 0;
+    l.kbSecondary = 0;
+    l.powSecondary = 1;
+    l.fraction = Zero;
+    l.size = Zero;
+    l.Kb = 0;
+
+    if (coeffs.found("nucleation"))
+    {
+        const dictionary& primary =
+            coeffs.subDict("nucleation").subDict("primary");
+        const dictionary& secondary =
+            coeffs.subDict("nucleation").subDict("secondary");
+
+        l.A = primary.get<scalar>("A");
+        l.B = primary.get<scalar>("B");
+        l.inductionTime = primary.get<scalar>("inductionTime");
+        l.kbSecondary = secondary.get<scalar>("kb");
+        l.powSecondary = secondary.get<scalar>("powCoeff");
+        l.fraction[0] = primary.get<scalar>("agglomerateFraction");
+        l.fraction[1] = secondary.get<scalar>("agglomerateFraction");
+        l.size[0] = primary.get<scalar>("nucleationSize");
+        l.size[1] = secondary.get<scalar>("nucleationSize");
+    }
+
+    if (coeffs.subDict("agglomerate").getOrDefault<Switch>("breakup", false))
+    {
+        l.Kb =
+            coeffs.subDict("agglomerate").subDict("breakupKernel")
+           .get<scalar>("Cb");
     }
 
     const wordList pairs
@@ -375,6 +469,9 @@ int main(int argc, char *argv[])
     scalarList mass(nCells);
     scalarList solids(nCells);
 
+    // The time each cell has been supersaturated for
+    scalarList supersaturationTime(nCells, Zero);
+
     forAll(reference, celli)
     {
         forAll(moments, mi)
@@ -432,12 +529,27 @@ int main(int argc, char *argv[])
 
             if (!vanishing)
             {
+                const scalar Csat = T ? saturation((*T)[celli]) : scalar(1);
+
+                // With the solution the step starts from
+                const scalar C0 =
+                    mass[celli]
+                  - l.crystalMass[0]*y[3]
+                  - l.crystalMass[1]*y[9];
+
+                supersaturationTime[celli] =
+                    l.solute && C0 > Csat
+                  ? supersaturationTime[celli] + runTime.deltaTValue()
+                  : 0;
+
                 advance
                 (
                     l,
                     y,
                     mass[celli],
-                    T ? saturation((*T)[celli]) : scalar(1),
+                    Csat,
+                    T ? (*T)[celli] : scalar(1),
+                    supersaturationTime[celli],
                     runTime.deltaTValue()
                 );
             }

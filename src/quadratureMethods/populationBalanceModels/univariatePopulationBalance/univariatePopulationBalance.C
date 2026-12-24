@@ -256,6 +256,12 @@ Foam::PDFTransportModels::populationBalanceModels::univariatePopulationBalance
     {
         soluteExchange_->start(moment(thirdOrder_));
     }
+
+    // With the supersaturation the sources start from
+    if (nucleation_)
+    {
+        nucleationModel_->preUpdate();
+    }
 }
 
 

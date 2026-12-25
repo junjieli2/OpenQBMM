@@ -121,6 +121,13 @@ public:
         }
 
 
+        //- Whether supersaturation can be evaluated at a trial concentration
+        virtual bool validConcentration(const scalar C) const
+        {
+            return std::isfinite(C);
+        }
+
+
     // Member Operators
 
         //- Disallow default bitwise assignment

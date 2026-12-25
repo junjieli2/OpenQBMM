@@ -225,18 +225,47 @@ void
 Foam::PDFTransportModels::populationBalanceModels::
 crystalAgglomeratePopulationBalance::readNucleation()
 {
-    const dictionary& nucleation =
-        populationBalanceProperties_.subDict(type() + "Coeffs")
-       .subOrEmptyDict("nucleation");
+    const wordList names(nucleationDict_.toc());
 
-    const wordList names(nucleation.toc());
+    // The single-crystal model, if transient, owns its own clock too.
+    label nTransient =
+        singleDict_.getOrDefault<Switch>("nucleation", false)
+     && singleDict_.subDict("nucleationModel").get<word>("nucleationModel")
+        == "transientNucleation";
+
+    for (const word& name : names)
+    {
+        if
+        (
+            nucleationDict_.subDict(name).get<word>("nucleationModel")
+         == "transientNucleation"
+        )
+        {
+            ++nTransient;
+        }
+    }
 
     nucleationModels_.resize(names.size());
     agglomerateFractions_.resize(names.size());
 
     forAll(names, i)
     {
-        const dictionary& dict = nucleation.subDict(names[i]);
+        dictionary& dict = nucleationDict_.subDict(names[i]);
+
+        // A stable name per model makes restarts independent of entry order.
+        if
+        (
+            nTransient > 1
+         && dict.get<word>("nucleationModel") == "transientNucleation"
+         && !dict.found("supersaturationTimeField")
+        )
+        {
+            dict.add
+            (
+                "supersaturationTimeField",
+                IOobject::groupName("supersaturationTime", names[i])
+            );
+        }
 
         nucleationModels_.set
         (
@@ -289,6 +318,22 @@ crystalAgglomeratePopulationBalance::checkQuadrature
 }
 
 
+inline Foam::scalar
+Foam::PDFTransportModels::populationBalanceModels::
+crystalAgglomeratePopulationBalance::totalMoment
+(
+    const label k,
+    const label celli
+) const
+{
+    const labelList order(1, k);
+
+    return
+        single_.moment(order)[celli]
+      + (k == 3 ? volumeRatio_ : scalar(1))*agglomerate_.moment(order)[celli];
+}
+
+
 inline void
 Foam::PDFTransportModels::populationBalanceModels::
 crystalAgglomeratePopulationBalance::updateTotalMoments
@@ -298,12 +343,7 @@ crystalAgglomeratePopulationBalance::updateTotalMoments
 {
     forAll(totalMoments_, k)
     {
-        const labelList order(1, k);
-
-        totalMoments_[k][celli] =
-            single_.moment(order)[celli]
-          + (k == 3 ? volumeRatio_ : scalar(1))
-           *agglomerate_.moment(order)[celli];
+        totalMoments_[k][celli] = totalMoment(k, celli);
     }
 }
 
@@ -447,51 +487,20 @@ crystalAgglomeratePopulationBalance::updateSolute
 }
 
 
-void
+// * * * * * * * * * * * Protected Member Functions  * * * * * * * * * * * * //
+
+bool
 Foam::PDFTransportModels::populationBalanceModels::
-crystalAgglomeratePopulationBalance::invert
+crystalAgglomeratePopulationBalance::validSourceState
 (
-    crystalPopulation& population
-)
+    const label celli
+) const
 {
-    scalarQuadratureApproximation& quadrature = population.quadrature();
-    volScalarMomentFieldSet& moments = quadrature.moments();
-    const volScalarField& m0 = population.moment(labelList(1, Zero));
-
-    // The cells that hold fewer particles than the inversion takes into
-    // account, and their moments
-    DynamicList<label> cells;
-
-    forAll(m0, celli)
-    {
-        if (m0[celli] > 0 && m0[celli] < quadrature.smallM0())
-        {
-            cells.append(celli);
-        }
-    }
-
-    List<scalarField> kept(moments.size());
-
-    forAll(moments, mi)
-    {
-        kept[mi] = scalarField(moments[mi].primitiveField(), cells);
-    }
-
-    quadrature.updateQuadrature();
-
-    forAll(moments, mi)
-    {
-        forAll(cells, i)
-        {
-            moments[mi][cells[i]] = kept[mi][i];
-        }
-
-        moments[mi].correctBoundaryConditions();
-    }
+    return
+        !soluteExchange_
+     || soluteExchange_->validTrial(celli, totalMoment(3, celli));
 }
 
-
-// * * * * * * * * * * * Protected Member Functions  * * * * * * * * * * * * //
 
 void
 Foam::PDFTransportModels::populationBalanceModels::
@@ -610,7 +619,10 @@ crystalAgglomeratePopulationBalance::crystalPopulation::crystalPopulation
     const surfaceScalarField& phi
 )
 :
-    univariatePopulationBalance(name, dict, phi)
+    univariatePopulationBalance
+    (
+        name, dict, phi, List<supportType>(1, supportType::RPlus), true
+    )
 {
     // The local step is that of the two populations
     doNotWriteLocalDt();
@@ -687,6 +699,7 @@ crystalAgglomeratePopulationBalance::crystalAgglomeratePopulationBalance
     agglomerate_("agglomerate", agglomerateDict_, phi),
     singleSingleKernel_(kernel("singleSingle")),
     singleAgglomerateKernel_(kernel("singleAgglomerate")),
+    nucleationDict_(dict.subOrEmptyDict("nucleation")),
     nucleationModels_(),
     agglomerateFractions_(),
     pairs_()
@@ -807,8 +820,8 @@ crystalAgglomeratePopulationBalance::solve()
         model.preUpdate();
     }
 
-    invert(single_);
-    invert(agglomerate_);
+    single_.quadrature().updateQuadrature(true);
+    agglomerate_.quadrature().updateQuadrature(true);
 
     UPtrList<scalarQuadratureApproximation> quadratures(2);
     quadratures.set(0, &single_.quadrature());

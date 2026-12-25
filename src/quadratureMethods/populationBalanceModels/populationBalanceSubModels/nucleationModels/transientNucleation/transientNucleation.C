@@ -51,6 +51,42 @@ namespace nucleationModels
 }
 
 
+// * * * * * * * * * * * * * * * Local Functions * * * * * * * * * * * * * * //
+
+namespace Foam
+{
+
+// Name of the field of the history, which has to be of this model alone
+static word historyName(const dictionary& dict, const fvMesh& mesh)
+{
+    const word name
+    (
+        dict.getOrDefault<word>
+        (
+            "supersaturationTimeField",
+            "supersaturationTime"
+        )
+    );
+
+    if
+    (
+        mesh.foundObject<regIOobject>(name)
+     || mesh.foundObject<regIOobject>(name + "_0")
+    )
+    {
+        FatalIOErrorInFunction(dict)
+            << "The history field " << name << " or its old time is already "
+            << "registered. Specify a distinct supersaturationTimeField for "
+            << "each transientNucleation model." << nl
+            << exit(FatalIOError);
+    }
+
+    return name;
+}
+
+}
+
+
 // * * * * * * * * * * * * * Private Member Functions  * * * * * * * * * * * //
 
 Foam::scalar
@@ -118,7 +154,7 @@ Foam::populationBalanceSubModels::nucleationModels::transientNucleation
     (
         IOobject
         (
-            "supersaturationTime",
+            historyName(dict, mesh),
             mesh.time().timeName(),
             mesh,
             IOobject::READ_IF_PRESENT,

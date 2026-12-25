@@ -95,6 +95,48 @@ void Foam::gaussMomentInversion::calcNQuadratureNodes
             << abort(FatalError);
     }
 
+    // On R+, a step of growth from a single size can leave a variance
+    // of round-off and a larger truncation error in the third moment.
+    // Fitting the first four moments then divides that error by the
+    // variance. The resulting distant node can grossly overpredict the
+    // fourth and higher moments when the field is rebuilt from the nodes.
+    //
+    // Only reconsider a two-node rule where the fourth moment itself
+    // failed the realizability test. A small variance alone says nothing
+    // about the contribution of a genuine tail to the higher moments.
+    if
+    (
+        moments.support() == supportType::RPlus
+     && nRealizableMoments == 4
+     && moments.nMoments() > 4
+    )
+    {
+        const scalar mean = moments.alphaRecurrence()[0];
+        const scalar variance = moments.betaRecurrence()[1];
+        const scalar mean2 = sqr(mean);
+        const scalar mono3 = moments.moment(1)*mean2;
+
+        if
+        (
+            variance <= ROOTSMALL*mean2
+         && mag(moments.moment(3) - mono3) <= ROOTSMALL*mono3
+        )
+        {
+            // The two-node fourth moment per particle, (J^4)_{00}
+            // of its Jacobi matrix J, is the minimum allowed by m0..m3.
+            // Use the mean only if it fits the supplied m4 more closely.
+            const scalar m4 = moments.moment(4)/moments.moment(0);
+            const scalar minM4 =
+                sqr(mean2 + variance)
+              + variance*sqr(mean + moments.alphaRecurrence()[1]);
+
+            if (minM4 - m4 > mag(m4 - sqr(mean2)))
+            {
+                nInvertibleMoments_ = 2;
+            }
+        }
+    }
+
     nNodes_ = nInvertibleMoments_/2;
 
     abscissae_.setSize(nNodes_);

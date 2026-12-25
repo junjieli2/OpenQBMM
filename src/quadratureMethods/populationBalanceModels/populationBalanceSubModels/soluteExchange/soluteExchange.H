@@ -241,6 +241,15 @@ public:
         //  moments are inverted
         void start(const volScalarField& m3);
 
+        //- Check a trial third moment without changing the solute fields
+        bool validTrial(const label celli, const scalar m3) const
+        {
+            return saturationModel_->validConcentration
+            (
+                mass_[celli] - crystalMass_*m3
+            );
+        }
+
         //- Set the solute of a cell to that of the third moment m3
         inline void update(const label celli, const scalar m3);
 

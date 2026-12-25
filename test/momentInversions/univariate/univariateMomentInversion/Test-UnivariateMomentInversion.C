@@ -53,6 +53,8 @@ Description
       sizes as two nodes where a third would be of round-off, and a second
       size as a node of its own only where its zeta_1 over the mean, the
       squared coefficient of variation, exceeds the tolerance;
+    - a near-monodisperse set with an inconsistent fourth moment on R+
+      and a small but resolved tail at the same scales;
     - GQMOM on an interior moment set after a boundary one.
 
     Run from this directory, which holds quadraturePropertiesGauss,
@@ -1680,6 +1682,110 @@ void testZetaTolerance(const dictionary& gaussDict)
 }
 
 
+//- Near one size, the fourth moment distinguishes a tail from a bad fit
+void testNearSingleSize(const dictionary& gaussDict)
+{
+    Info<< "\nTesting a nearly singular Gauss rule on R+\n" << endl;
+
+    autoPtr<univariateMomentInversion> inv
+    (
+        univariateMomentInversion::New(gaussDict, 3)
+    );
+
+    // A recorded growth step. In double precision the ordinary subtraction
+    // of normalized moments gives the third pivot the wrong sign and a
+    // third node at 8681 m. The first four moments still support two nodes.
+    const scalarList snapshot
+    ({
+        9.9999999999308287, 4.9840517864835681e-05, 2.4840772210524027e-10,
+        1.2380769577466777e-15, 6.1726627512377318e-21, 6.5181220648237821e-25
+    });
+    univariateMomentSet growth(snapshot, supportType::RPlus, SMALL, 0, 0);
+    inv().invert(growth);
+    if (growth.nRealizableMoments() != 4 || inv().nNodes() != 2)
+    {
+        FatalErrorInFunction
+            << "Wrong rank for the growth step." << nl
+            << "    Abscissae: " << inv().abscissae()
+            << exit(FatalError);
+    }
+
+    for (const scalar scale : {1.0, 2e-6})
+    {
+        // A step of growth leaves almost zero variance but a larger
+        // residual in m3. The first four moments alone give a distant
+        // node that amplifies the error in m5 by orders of magnitude.
+        scalarList trial
+        ({
+            1, 1, 1 + 1e-12, 1 + 1e-10, 1 + 4e-10, 1 + 1e-9
+        });
+
+        scalarList tail(trial.size());
+        forAll(trial, k)
+        {
+            trial[k] *= pow(scale, k);
+            tail[k] = pow(scale, k) + 1e-12*pow(10*scale, k);
+        }
+
+        univariateMomentSet m(trial, supportType::RPlus, SMALL, 0, 0);
+        inv().invert(m);
+        if
+        (
+            m.nRealizableMoments() != 4 || inv().nNodes() != 1
+         || mag(inv().weights()[0] - 1) > 1e-14
+         || mag(inv().abscissae()[0] - scale) > 1e-14*scale
+        )
+        {
+            FatalErrorInFunction
+                << "An inconsistent fourth moment left a spurious tail."
+                << nl << "    Moments: " << trial
+                << nl << "    Abscissae: " << inv().abscissae()
+                << exit(FatalError);
+        }
+
+        // A tail with a similarly small variance supported by the higher
+        // moments must survive, even with the same inverter reused.
+        univariateMomentSet two(tail, supportType::RPlus, SMALL, 0, 0);
+        inv().invert(two);
+        forAll(tail, k)
+        {
+            scalar recovered = 0;
+            forAll(inv().weights(), i)
+            {
+                recovered += inv().weights()[i]*pow(inv().abscissae()[i], k);
+            }
+
+            if
+            (
+                inv().nNodes() < 2
+             || mag(recovered - tail[k]) > 1e-10*tail[k]
+            )
+            {
+                FatalErrorInFunction
+                    << "Lost a resolved tail at scale " << scale
+                    << ", order " << k << nl
+                    << "    Abscissae: " << inv().abscissae()
+                    << exit(FatalError);
+            }
+        }
+
+        // Lower m4 just below its bound. Only four moments are realizable
+        // again, but now the two-node rule is the closer fit to m4.
+        tail[4] *= 1 - 1e-9;
+        univariateMomentSet nearTwo(tail, supportType::RPlus, SMALL, 0, 0);
+        inv().invert(nearTwo);
+        if (nearTwo.nRealizableMoments() != 4 || inv().nNodes() != 2)
+        {
+            FatalErrorInFunction
+                << "Lost the better two-node fit at scale " << scale
+                << nl << "    Abscissae: " << inv().abscissae()
+                << exit(FatalError);
+        }
+    }
+    Info<< "OK" << endl;
+}
+
+
 void testBeyondTheUnitInterval()
 {
     Info<< "\nTesting moments beyond the moment space of [0, 1]\n" << endl;
@@ -2570,6 +2676,7 @@ int main(int argc, char *argv[])
     testBoundaryTolerance();
 
     testZetaTolerance(quadraturePropertiesGauss);
+    testNearSingleSize(quadraturePropertiesGauss);
 
     testBeyondTheUnitInterval();
 

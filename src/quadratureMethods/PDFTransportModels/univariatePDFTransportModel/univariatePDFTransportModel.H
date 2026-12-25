@@ -117,7 +117,8 @@ public:
             const dictionary& dict,
             const fvMesh& mesh,
             const surfaceScalarField& phi,
-            const List<supportType>& supports
+            const List<supportType>& supports,
+            const bool keepSmall = false
         );
 
 

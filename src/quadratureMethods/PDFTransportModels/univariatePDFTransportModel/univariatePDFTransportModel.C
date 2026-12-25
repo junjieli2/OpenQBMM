@@ -39,11 +39,12 @@ Foam::PDFTransportModels::univariatePDFTransportModel
     const dictionary& dict,
     const fvMesh& mesh,
     const surfaceScalarField& phi,
-    const List<supportType>& supports
+    const List<supportType>& supports,
+    const bool keepSmall
 )
 :
     PDFTransportModel(name, dict, mesh),
-    quadrature_(name, mesh, supports),
+    quadrature_(name, mesh, supports, keepSmall),
     momentAdvection_
     (
         univariateMomentAdvection::New

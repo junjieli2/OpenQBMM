@@ -78,10 +78,19 @@ Foam::PDFTransportModels::populationBalanceModels::univariatePopulationBalance
     const word& name,
     const dictionary& dict,
     const surfaceScalarField& phi,
-    const List<supportType>& supports
+    const List<supportType>& supports,
+    const bool keepSmall
 )
 :
-    univariatePDFTransportModel(name, dict, phi.mesh(), phi, supports),
+    univariatePDFTransportModel
+    (
+        name,
+        dict,
+        phi.mesh(),
+        phi,
+        supports,
+        keepSmall
+    ),
     populationBalanceModel(name, dict, phi),
     odeType(phi.mesh(), dict),
     aggregation_(dict.lookupOrDefault("aggregation", false)),
@@ -262,6 +271,19 @@ Foam::PDFTransportModels::populationBalanceModels::univariatePopulationBalance
     {
         nucleationModel_->preUpdate();
     }
+}
+
+
+bool
+Foam::PDFTransportModels::populationBalanceModels::
+univariatePopulationBalance::validSourceState
+(
+    const label celli
+) const
+{
+    return
+        !soluteExchange_
+     || soluteExchange_->validTrial(celli, moment(thirdOrder_)[celli]);
 }
 
 

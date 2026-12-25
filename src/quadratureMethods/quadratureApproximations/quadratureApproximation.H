@@ -135,7 +135,8 @@ public:
         (
             const word& name,
             const fvMesh& mesh,
-            const List<supportType>& supports
+            const List<supportType>& supports,
+            const bool keepSmall = false
         );
 
         //- Construct from dictionary name, name and a moment field set,
@@ -197,7 +198,8 @@ public:
         // Edit
 
             //- Recalculate the quadrature nodes from the moments
-            void updateQuadrature();
+            //  Optionally retain the moments of populations below smallM0
+            void updateQuadrature(const bool keepSmall = false);
 
             //- Recalculate the quadrature nodes from the moments
             //  on boundaries

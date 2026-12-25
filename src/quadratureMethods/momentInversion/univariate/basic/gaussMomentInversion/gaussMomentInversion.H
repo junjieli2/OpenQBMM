@@ -30,7 +30,13 @@ Class
     Foam::gaussMomentInversion
 
 Description
-    Performs Gaussian quadrature on a moment set with an even numer of moments.
+    Performs Gaussian quadrature on an even number of moments.
+
+    On R+, where only the first four moments are realizable, the rule
+    normally uses two nodes. If the second and third moments agree with
+    one size to ROOTSMALL relative to their values at the mean, and the
+    mean alone reproduces the supplied fourth moment more closely, the
+    rule uses that one node. This keeps the number and mean size exact.
 
 SourceFiles
     gaussMomentInversion.C

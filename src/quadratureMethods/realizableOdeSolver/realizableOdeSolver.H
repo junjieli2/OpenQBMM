@@ -59,7 +59,11 @@ Description
     all the sets are realizable. A population whose zeroth moment is below
     smallM0 of its inversion has no nodes; beside another one its moments are
     kept, so that what it receives adds up, and its scale is that of the
-    other.
+    other. Where a population is empty and no other gives it a scale, that of
+    the particles born in the first local step is used, from that step on.
+
+    A step whose stage is realizable but outside the domain of the sources
+    (validSourceState) is rejected and halved as one that is not realizable.
 
     Every stage evaluates the sources of all the moments at one state, and
     advances the moments only once it has them all. This matters to a source
@@ -221,6 +225,12 @@ protected:
         virtual bool removeNodes(const label celli)
         {
             return false;
+        }
+
+        //- Whether a realizable trial state admits the source models
+        virtual bool validSourceState(const label celli) const
+        {
+            return true;
         }
 
 

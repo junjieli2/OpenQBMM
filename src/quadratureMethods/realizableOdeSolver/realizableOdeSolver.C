@@ -516,6 +516,7 @@ void Foam::realizableOdeSolver<momentType, nodeType>::solve
     Info << "Solving source terms in realizable ODE solver." << endl;
 
     scalarList momentScales(nMoments, scalar(1));
+    DynamicList<label> starting(quadratures.size());
 
     forAll(moments[0], celli)
     {
@@ -542,13 +543,13 @@ void Foam::realizableOdeSolver<momentType, nodeType>::solve
 
         //Info << "Old moments: " << oldMoments << endl;
 
-        // The scale the tolerances of the cell are measured against, from
-        // the state it enters the step with
-        forAll(quadratures, qi)
+        // The natural scales of the current state of a population
+        const auto setScales = [&](const label qi)
         {
             forAll(quadratureMoments[qi], mi)
             {
-                quadratureMoments[qi][mi] = oldMoments[firstMoment[qi] + mi];
+                quadratureMoments[qi][mi] =
+                    moments[firstMoment[qi] + mi][celli];
             }
 
             // The coordinates that are the components of the velocity are
@@ -565,7 +566,13 @@ void Foam::realizableOdeSolver<momentType, nodeType>::solve
                 coordinateScales[qi],
                 quadratureScales[qi]
             );
+        };
 
+        starting.clear();
+
+        forAll(quadratures, qi)
+        {
+            setScales(qi);
         }
 
         // A population the cell does not hold has no scale of its own: it
@@ -591,6 +598,17 @@ void Foam::realizableOdeSolver<momentType, nodeType>::solve
                 }
             }
 
+            // With neither particles nor a populated neighbour to supply
+            // a scale, wait for the first particles of this population.
+            if
+            (
+                scaleOf == qi && zerothMoment[qi] >= 0
+             && quadratureMoments[qi][zerothMoment[qi]] == 0
+            )
+            {
+                starting.append(qi);
+            }
+
             forAll(quadratureScales[qi], mi)
             {
                 momentScales[firstMoment[qi] + mi] =
@@ -614,194 +632,221 @@ void Foam::realizableOdeSolver<momentType, nodeType>::solve
         // Flag to indicate if the time step is complete
         bool timeComplete = false;
 
-        // Check realizability of intermediate moment sets
-        bool realizableUpdate1 = false;
-        bool realizableUpdate2 = false;
-        bool realizableUpdate3 = false;
-
         scalarList diff23(nMoments, Zero);
+
+        // Check each projected stage before evaluating another source or
+        // accepting the step. A realizable set can still leave the domain
+        // of a coupled source, e.g. by dissolving too much solid at once.
+        const auto acceptStage = [&]()
+        {
+            const bool realizable = updateQuadratures(celli, false);
+
+            if (realizable)
+            {
+                updateMoments(celli);
+
+                if (validSourceState(celli))
+                {
+                    return true;
+                }
+            }
+
+            if (localDtAdjustments_ == 0)
+            {
+                Info << (realizable ? "Invalid source state" : "Not realizable")
+                     << ", adjusting local timestep." << nl
+                     << "This may take a while." << endl;
+            }
+
+            localDtAdjustments_++;
+
+            forAll(oldMoments, mi)
+            {
+                moments[mi][celli] = oldMoments[mi];
+            }
+
+            updateQuadratures(celli, true);
+
+            localDt /= 2.0;
+
+            if (localDt < minLocalDt)
+            {
+                minimumStepReached
+                (
+                    celli,
+                    localDt,
+                    globalDt,
+                    maxDt,
+                    oldMoments,
+                    realizable
+                  ? "the trial state is outside the domain of the sources"
+                  : "no realizable moment set was found"
+                );
+            }
+
+            return false;
+        };
 
         while (!timeComplete)
         {
-            do
+            // First intermediate update
+            bool nullSource = true;
+
+            updateCellMomentSource(celli);
+
+            maxDt = maxLocalDt(celli);
+            localDt = min(localDt, maxDt);
+
+            forAll(k1, mi)
             {
-                // First intermediate update
-                bool nullSource =  true;
+                const labelList& order = momentOrders[mi];
 
-                updateCellMomentSource(celli);
+                k1[mi] =
+                    localDt*cellMomentSource
+                    (
+                        order,
+                        celli,
+                        quadratures[quadratureOf[mi]],
+                        environment
+                    );
 
-                maxDt = maxLocalDt(celli);
-                localDt = min(localDt, maxDt);
-
-                forAll(k1, mi)
+                // A source is null when it moves no moment by more than
+                // a vanishing part of the tolerance of that moment. An
+                // absolute threshold declares null every source of a
+                // cell whose local step has shrunk to round-off.
+                if
+                (
+                    mag(k1[mi])
+                  > SMALL
+                   *(
+                        ATol_*momentScales[mi]
+                      + RTol_*mag(oldMoments[mi])
+                    )
+                )
                 {
-                    const labelList& order = momentOrders[mi];
+                    nullSource = false;
+                }
+            }
 
-                    k1[mi] =
-                        localDt*cellMomentSource
-                        (
-                            order,
-                            celli,
-                            quadratures[quadratureOf[mi]],
-                            environment
-                        );
+            // Before the first birth the fallback unit scale cannot tell a
+            // weak source from zero. Coupled populations accumulate even
+            // below smallM0; a lone inversion needs at least smallM0.
+            if (nullSource)
+            {
+                for (const label qi : starting)
+                {
+                    const scalar birth = k1[firstMoment[qi] + zerothMoment[qi]];
 
-                    // A source is null when it moves no moment by more than
-                    // a vanishing part of the tolerance of that moment. An
-                    // absolute threshold declares null every source of a
-                    // cell whose local step has shrunk to round-off.
                     if
                     (
-                        mag(k1[mi])
-                      > SMALL
-                       *(
-                            ATol_*momentScales[mi]
-                          + RTol_*mag(oldMoments[mi])
+                        birth > VSMALL
+                     && (
+                            quadratures.size() > 1
+                         || birth >= quadratures[qi].smallM0()
                         )
                     )
                     {
                         nullSource = false;
-                    }
-                }
-
-                // The moments are advanced once the slopes of all of them
-                // are known, so that every stage is of one state. Where
-                // nothing acts on the cell it stays where it is for the
-                // whole of the step: the moments are put back rather than
-                // left with the negligible k1, and the quadrature with them.
-                forAll(k1, mi)
-                {
-                    moments[mi][celli] = oldMoments[mi] + k1[mi];
-                }
-
-                if (nullSource)
-                {
-                    forAll(oldMoments, mi)
-                    {
-                        moments[mi][celli] = oldMoments[mi];
-                    }
-
-                    updateQuadratures(celli, true);
-
-                    localT = globalDt;
-                    timeComplete = true;
-                    break;
-                }
-
-                realizableUpdate1 =
-                        updateQuadratures(celli, false);
-
-                updateMoments(celli);
-
-                // Second moment update
-                updateCellMomentSource(celli);
-
-                forAll(k2, mi)
-                {
-                    const labelList& order = momentOrders[mi];
-
-                    k2[mi] =
-                        localDt*cellMomentSource
-                        (
-                            order,
-                            celli,
-                            quadratures[quadratureOf[mi]],
-                            environment
-                        );
-
-                }
-
-                forAll(k2, mi)
-                {
-                    moments[mi][celli] = oldMoments[mi] + (k1[mi] + k2[mi])/4.0;
-                }
-
-                realizableUpdate2 =
-                    updateQuadratures(celli, false);
-
-                updateMoments(celli);
-
-                // Third moment update
-                updateCellMomentSource(celli);
-
-                forAll(k3, mi)
-                {
-                    const labelList& order = momentOrders[mi];
-
-                    k3[mi] =
-                        localDt*cellMomentSource
-                        (
-                            order,
-                            celli,
-                            quadratures[quadratureOf[mi]],
-                            environment
-                        );
-
-                    diff23[mi] = (2.0*k3[mi] - k1[mi] - k2[mi])/3.0;
-                }
-
-                forAll(k3, mi)
-                {
-                    moments[mi][celli] =
-                        oldMoments[mi] + (k1[mi] + k2[mi] + 4.0*k3[mi])/6.0;
-                }
-
-                realizableUpdate3 =
-                    updateQuadratures(celli, false);
-
-                updateMoments(celli);
-
-                if
-                (
-                    !realizableUpdate1
-                 || !realizableUpdate2
-                 || !realizableUpdate3
-                )
-                {
-                    // Avoid spamming the terminal when not realizable
-                    if (localDtAdjustments_ == 0)
-                    {
-                        Info << "Not realizable, adjusting local timestep."
-                             << nl
-                             << "This may take a while." << endl;
-                    }
-
-                    localDtAdjustments_++;
-
-                    forAll(oldMoments, mi)
-                    {
-                        moments[mi][celli] = oldMoments[mi];
-                    }
-
-                    // Updating local quadrature with old moments
-                    updateQuadratures(celli, true);
-
-                    localDt /= 2.0;
-
-                    if (localDt < minLocalDt)
-                    {
-                        minimumStepReached
-                        (
-                            celli,
-                            localDt,
-                            globalDt,
-                            maxDt,
-                            oldMoments,
-                            "no realizable moment set was found"
-                        );
+                        break;
                     }
                 }
             }
-            while
-            (
-                !realizableUpdate1
-             || !realizableUpdate2
-             || !realizableUpdate3
-            );
 
-            if (timeComplete)
+            // The moments are advanced once the slopes of all of them
+            // are known, so that every stage is of one state. Where
+            // nothing acts on the cell it stays where it is for the
+            // whole of the step: the moments are put back rather than
+            // left with the negligible k1, and the quadrature with them.
+            forAll(k1, mi)
             {
+                moments[mi][celli] = oldMoments[mi] + k1[mi];
+            }
+
+            if (nullSource)
+            {
+                forAll(oldMoments, mi)
+                {
+                    moments[mi][celli] = oldMoments[mi];
+                }
+
+                updateQuadratures(celli, true);
+
+                localT = globalDt;
+                timeComplete = true;
                 break;
+            }
+
+            if (!acceptStage())
+            {
+                continue;
+            }
+
+            // Second moment update
+            updateCellMomentSource(celli);
+
+            forAll(k2, mi)
+            {
+                const labelList& order = momentOrders[mi];
+
+                k2[mi] =
+                    localDt*cellMomentSource
+                    (
+                        order,
+                        celli,
+                        quadratures[quadratureOf[mi]],
+                        environment
+                    );
+
+            }
+
+            forAll(k2, mi)
+            {
+                moments[mi][celli] = oldMoments[mi] + (k1[mi] + k2[mi])/4.0;
+            }
+
+            if (!acceptStage())
+            {
+                continue;
+            }
+
+            // Third moment update
+            updateCellMomentSource(celli);
+
+            forAll(k3, mi)
+            {
+                const labelList& order = momentOrders[mi];
+
+                k3[mi] =
+                    localDt*cellMomentSource
+                    (
+                        order,
+                        celli,
+                        quadratures[quadratureOf[mi]],
+                        environment
+                    );
+
+                diff23[mi] = (2.0*k3[mi] - k1[mi] - k2[mi])/3.0;
+            }
+
+            forAll(k3, mi)
+            {
+                moments[mi][celli] =
+                    oldMoments[mi] + (k1[mi] + k2[mi] + 4.0*k3[mi])/6.0;
+            }
+
+            if (!acceptStage())
+            {
+                continue;
+            }
+
+            // An initially empty population has no length or weight scale.
+            // Use its projected trial moments for the error of this step,
+            // including births that begin only at the second or third stage.
+            // Recompute on each retry, keeping the old scales for the test
+            // of a null source until the step is accepted.
+            for (const label qi : starting)
+            {
+                setScales(qi);
             }
 
             // Initialize error and change
@@ -814,12 +859,22 @@ void Foam::realizableOdeSolver<momentType, nodeType>::solve
                 // measured against the scale of the moment, so that it
                 // means the same for every moment of a set whose members
                 // differ by many orders of magnitude.
+                const label qi = quadratureOf[mi];
+                const scalar scale =
+                    starting.found(qi)
+                  ? quadratureScales[qi][mi - firstMoment[qi]]
+                  : momentScales[mi];
+
                 scalar scalei =
-                    ATol_*momentScales[mi]
+                    ATol_*scale
                   + max
                     (
                         mag(moments[mi][celli]), mag(oldMoments[mi])
                     )*RTol_;
+
+                // High orders of very weak births can be subnormal even
+                // when their zeroth moment is representable.
+                scalei = max(scalei, VSMALL);
 
                 // Update the error
                 error += sqr(diff23[mi]/scalei);
@@ -864,6 +919,23 @@ void Foam::realizableOdeSolver<momentType, nodeType>::solve
             else if (error < 1)
             {
                 localT += localDt;
+
+                // Keep the first non-empty accepted scales for the rest
+                // of this global step, as for populations present at entry.
+                for (label i = starting.size() - 1; i >= 0; --i)
+                {
+                    const label qi = starting[i];
+
+                    if (quadratureMoments[qi][zerothMoment[qi]] > 0)
+                    {
+                        forAll(quadratureScales[qi], mi)
+                        {
+                            momentScales[firstMoment[qi] + mi] =
+                                quadratureScales[qi][mi];
+                        }
+                        starting.remove(i);
+                    }
+                }
 
                 // A step whose stages agree exactly, as they do where the
                 // source does not depend on the moments, has no error to

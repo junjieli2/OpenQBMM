@@ -33,6 +33,7 @@ Description
 \*---------------------------------------------------------------------------*/
 
 #include "univariateMomentSet.H"
+#include <cmath>
 
 // * * * * * * * * * * * * * * * Member Functions  * * * * * * * * * * * * * //
 
@@ -316,6 +317,31 @@ void Foam::univariateMomentSet::initialiseRecurrence()
     {
         zRecurrence_[1][columnI] =
             zRecurrence_[0][columnI + 1] - alpha_[0]*zRecurrence_[0][columnI];
+    }
+
+    // Near a single size the first pivot is a difference of nearly
+    // equal numbers. Rounding each normalized moment before subtracting
+    // can even reverse the sign of a later pivot. Recompute this row
+    // from the original moments, retaining the residual of the division
+    // that gave the mean. With r = m1 - mean*m0 the row is
+    // (m_{k+1} - mean*m_k - r*(m_k/m0))/m0.
+    if
+    (
+        supports_[0] == supportType::RPlus
+     && nM > 2
+     && mag(zRecurrence_[1][1]) <= ROOTSMALL*sqr(alpha_[0])
+    )
+    {
+        const scalar residual = std::fma(-alpha_[0], m0, moment(1));
+
+        for (label k = 1; k < nM - 1; k++)
+        {
+            zRecurrence_[1][k] =
+                (
+                    std::fma(-alpha_[0], moment(k), moment(k + 1))
+                  - residual*zRecurrence_[0][k]
+                )/m0;
+        }
     }
 }
 

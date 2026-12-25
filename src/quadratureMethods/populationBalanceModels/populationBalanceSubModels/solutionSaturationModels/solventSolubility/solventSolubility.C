@@ -66,7 +66,7 @@ Foam::solutionSaturationModels::solventSolubility::supersaturation
 {
     const scalar rho = rhoSolution_.value();
 
-    if (C >= rho)
+    if (!validConcentration(C))
     {
         FatalErrorInFunction
             << "The concentration of the solute, " << C << " kg/m^3, is not "

@@ -79,7 +79,8 @@ quadratureApproximation
 (
     const word& name,
     const fvMesh& mesh,
-    const List<supportType>& supports
+    const List<supportType>& supports,
+    const bool keepSmall
 )
 :
     IOdictionary
@@ -183,7 +184,7 @@ quadratureApproximation
         nodes_().set(nodei, node(nodeIndexes_[nodei]).ptr());
     }
 
-    updateQuadrature();
+    updateQuadrature(keepSmall);
 }
 
 
@@ -324,10 +325,48 @@ Foam::quadratureApproximation<momentType, nodeType>
 
 template<class momentType, class nodeType>
 void Foam::quadratureApproximation<momentType, nodeType>
-::updateQuadrature()
+::updateQuadrature(const bool keepSmall)
 {
+    if (!keepSmall)
+    {
+        momentFieldInverter_().invert(moments_, nodes_());
+        updateMoments();
+        return;
+    }
+
+    const auto& m0 = moments_(labelList(nDimensions_, Zero));
+
+    // The cells that hold fewer particles than the inversion takes into
+    // account, and their moments
+    DynamicList<label> cells;
+
+    forAll(m0, celli)
+    {
+        if (m0[celli] > 0 && m0[celli] < smallM0())
+        {
+            cells.append(celli);
+        }
+    }
+
+    List<scalarField> kept(moments_.size());
+
+    forAll(moments_, mi)
+    {
+        kept[mi] = scalarField(moments_[mi].primitiveField(), cells);
+    }
+
     momentFieldInverter_().invert(moments_, nodes_());
     updateMoments();
+
+    forAll(moments_, mi)
+    {
+        forAll(cells, i)
+        {
+            moments_[mi][cells[i]] = kept[mi][i];
+        }
+
+        moments_[mi].correctBoundaryConditions();
+    }
 }
 
 template<class momentType, class nodeType>

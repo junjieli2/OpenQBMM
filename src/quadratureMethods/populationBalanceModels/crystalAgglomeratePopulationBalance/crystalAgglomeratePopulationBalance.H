@@ -116,8 +116,12 @@ Description
 
     A cell can hold fewer particles of a population than its inversion takes
     into account (smallM0). They then neither grow, nor dissolve, nor collide,
-    and their moments are kept and add up until there are enough. A restart
-    drops them.
+    and their moments are kept across time steps and restarts until there
+    are enough.
+
+    With several transientNucleation models, each named model keeps its
+    history in supersaturationTime.<model name> unless supersaturationTimeField
+    is specified. A lone model retains the name supersaturationTime.
 
     Impurities are not described.
 
@@ -338,6 +342,9 @@ class crystalAgglomeratePopulationBalance
             Foam::populationBalanceSubModels::aggregationKernel
         > singleAgglomerateKernel_;
 
+        //- The dictionaries retained by the nucleation models
+        dictionary nucleationDict_;
+
         //- Nucleation models whose nuclei are of both populations
         PtrList
         <
@@ -399,6 +406,9 @@ class crystalAgglomeratePopulationBalance
         //- Stop the run if the moments of a population cannot be used
         void checkQuadrature(crystalPopulation& population) const;
 
+        //- Moment of both populations, on the single-crystal volume basis
+        inline scalar totalMoment(const label k, const label celli) const;
+
         //- Set the total moments of a cell
         inline void updateTotalMoments(const label celli);
 
@@ -408,10 +418,6 @@ class crystalAgglomeratePopulationBalance
         //- Set the total moments and the solute of a cell to those of its
         //  moments
         void updateSolute(const label celli);
-
-        //- Invert the moments of a population, and keep those of the cells
-        //  that hold too few particles to have nodes
-        void invert(crystalPopulation& population);
 
         //- Set the pairs of nodes that aggregate in a cell
         void updatePairs(const label celli);
@@ -424,6 +430,9 @@ protected:
         //- Set the solute, the total moments and the pairs of a cell to
         //  those of its moments and nodes
         virtual void updateCellMomentSource(const label celli);
+
+        //- Whether the trial concentration admits the saturation model
+        virtual bool validSourceState(const label celli) const override;
 
         //- Source of a moment of one of the two populations
         virtual scalar cellMomentSource

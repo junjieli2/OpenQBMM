@@ -104,6 +104,12 @@ public:
         //- Concentration at saturation [kg/m^3] at the temperature T [K]
         virtual scalar Csat(const scalar T) const;
 
+        //- A positive mass of solvent must remain
+        virtual bool validConcentration(const scalar C) const override
+        {
+            return std::isfinite(C) && C < rhoSolution_.value();
+        }
+
         //- Relative supersaturation, on the mass of solvent, at the
         //  concentration C [-]
         virtual scalar supersaturation

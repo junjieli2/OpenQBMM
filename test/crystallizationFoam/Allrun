@@ -64,6 +64,8 @@ python=${QBMM_PYTHON:-python3}
 dir=$(mktemp -d "${TMPDIR:-/tmp}/crystallizationFoam.XXXXXX") || exit 1
 trap 'rm -rf "$dir"' EXIT
 
+"$python" "$here/checkDualSteps.py" "$dir" || exit 1
+
 cp -r agglomerateCase "$dir/agglomerates"
 cp -r dissolutionCase "$dir/dissolution"
 cp -r movingCase "$dir/moving"

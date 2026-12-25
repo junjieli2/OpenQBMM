@@ -44,8 +44,8 @@ Description
     \f$\tau\f$ the time of induction and \f$t_\sigma\f$ the time for which the
     solution has been supersaturated. The size is a length.
 
-    \f$t_\sigma\f$ is the field supersaturationTime, that of the cell at the
-    end of the time step. It is set to zero where the solution is not
+    \f$t_\sigma\f$ is the field supersaturationTimeField, that of the cell at
+    the end of the time step. Every model of a case has its own. It is set to zero where the solution is not
     supersaturated, is written with the others, and is read, if there, at the
     start of the run. It is not transported: in a flow it is the time of the
     place and not that of the solution that passes through it.
@@ -59,6 +59,8 @@ Description
         alpha                | Coefficient of the area [m]  | no       | 0
         nucleationSize       | Size x_0 of a nucleus        | yes      |
         supersaturationField | Name of the field sigma      | no       | sigma
+        supersaturationTimeField | Name of the field t_sigma \
+                                                | no | supersaturationTime
         TField               | Name of the temperature      | no       | T
         m2Name       | Second moment | no | moment.2.populationBalance
     \endtable

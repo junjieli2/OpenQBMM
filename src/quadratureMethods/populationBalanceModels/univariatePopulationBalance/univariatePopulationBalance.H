@@ -184,6 +184,9 @@ protected:
         //- Set the solute of a cell to that of its moments
         virtual void updateCellMomentSource(const label celli);
 
+        //- Whether the trial concentration admits the saturation model
+        virtual bool validSourceState(const label celli) const override;
+
         //- Calculate source term for moment equation in the specified cell
         virtual scalar cellMomentSource
         (
@@ -222,7 +225,8 @@ protected:
             const word& name,
             const dictionary& dict,
             const surfaceScalarField& phi,
-            const List<supportType>& supports
+            const List<supportType>& supports,
+            const bool keepSmall = false
         );
 
 
